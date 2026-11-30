@@ -52,6 +52,11 @@ const mod mod_cinematic = {
 The core calls a hook only for enabled mods, so a mod that is off changes nothing. A mod reaches the
 game only through these:
 
+- `enable()`: once, from `mods_init` (after the settings file and the command line are read, before
+  the game starts), for each enabled mod. For a mod that sets a flag or installs a callback in the
+  core: `save_text` sets `g_career_saved` (career.h, called after every save). `controls.c` and
+  `settings.c` never call mod code (the pad test links them alone), so a mod that changes how they
+  behave calls a small setter of theirs from here.
 - `key(g, code)`: an in-flight key code the original's key switch doesn't use. It is called from the
   switch's `default:` branch, before the flight model sees the code, so a mod can only take codes the
   original ignores. Return true when the mod took it.
@@ -64,6 +69,12 @@ game only through these:
 
 New hook points are added when a mod needs them: each is one call in the core, made only for enabled
 mods.
+
+## Older settings
+
+An addition that had its own settings key before it was a mod names it in `old_section` /
+`old_key` (`save_text`: `[save]` `text_copy`). When `[mods]` doesn't name the mod, `true` there
+switches it on, with one line on stderr pointing at `[mods]`. `[mods]` and the command line win.
 
 ## Keys
 

@@ -198,12 +198,6 @@ static const char k_video_defaults[] =
     "[video]\n"
     "; display options (renderer). Nothing here yet.\n";
 
-static const char k_save_defaults[] =
-    "[save]\n"
-    "; also write a readable copy of the pilot roster next to it (su25.cfg.txt) whenever the game\n"
-    "; saves; the binary su25.cfg stays the real file (see --export-save / --import-save)\n"
-    "text_copy = false\n";
-
 static const char k_sound_defaults[] =
     "[sound]\n"
     "; classic Windows build (Windows 98 / XP) only: real sound hardware for the AdLib and PC speaker\n"
@@ -222,8 +216,6 @@ void settings_write_defaults(FILE *f)
     fputs(k_video_defaults, f);
     fputc('\n', f);
     controls_write_defaults(f);
-    fputc('\n', f);
-    fputs(k_save_defaults, f);
     fputc('\n', f);
     fputs(k_sound_defaults, f);
     if (settings_extra_defaults) {

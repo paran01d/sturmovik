@@ -3,7 +3,7 @@
 # byte. Files: the reference cfgs of the end-of-mission captures (build/shots/end/*.cfg, saved by
 # the original), cfgs the port writes in scripted runs (a new pilot, a mission flown, a pilot
 # killed: its slot keeps the old name's bytes), and random bytes (garbage name tails, names
-# without a NUL). Also: a hand edit of the text, a broken text, and [save] text_copy.
+# without a NUL). Also: a hand edit of the text, a broken text, and the save_text mod.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${BIN:-$ROOT/build/cmake/sturmovik}"
@@ -68,17 +68,33 @@ if "$BIN" --cfg "$OUT/broken.cfg" --import-save "$OUT/broken.txt" 2>"$OUT/err.tx
 elif [ -e "$OUT/broken.cfg" ]; then bad "a broken text wrote a cfg"
 else ok "a broken text is refused ($(head -1 "$OUT/err.txt"))"; fi
 
-# [save] text_copy: the game writes su25.cfg.txt next to the cfg when it saves
-printf '[save]\ntext_copy = true\n' > "$OUT/s.ini"
+# the save_text mod: the game writes su25.cfg.txt next to the cfg when it saves. On with --mod
+# save_text, with [mods] save_text = on, and with the old [save] text_copy = true (plus a note on
+# stderr); off by default and with --no-mod save_text even over the old key.
 printf '800 key CtrlQ\n' > "$OUT/q.txt"
-"$BIN" --data "$ROOT/su25" --screen frontend --headless --settings "$OUT/s.ini" --cfg "$OUT/copy.cfg" --picks "$P" \
-    --keys "$K9" --flight "$OUT/q.txt" --shot "$OUT/q.ppm" >/dev/null 2>&1
-"$BIN" --cfg "$OUT/copy.cfg" --export-save "$OUT/copy.want.txt"
-if [ -f "$OUT/copy.cfg.txt" ] && cmp -s "$OUT/copy.cfg.txt" "$OUT/copy.want.txt"; then
-    ok "text_copy = true writes su25.cfg.txt on save"
-else
-    bad "text_copy: no or wrong su25.cfg.txt"
-fi
-game plain "800 key CtrlQ\n"
-[ -e "$OUT/plain.cfg.txt" ] && bad "a .txt was written without text_copy" || ok "no .txt by default"
+copy() { # name expect(yes|no) [args...]
+    local name="$1" want="$2"; shift 2
+    rm -f "$OUT/$name.cfg" "$OUT/$name.cfg.txt"
+    "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/$name.cfg" --picks "$P" \
+        --keys "$K9" --flight "$OUT/q.txt" --shot "$OUT/q.ppm" "$@" >/dev/null 2>"$OUT/$name.err"
+    if [ "$want" = yes ]; then
+        "$BIN" --cfg "$OUT/$name.cfg" --export-save "$OUT/$name.want.txt"
+        if [ -f "$OUT/$name.cfg.txt" ] && cmp -s "$OUT/$name.cfg.txt" "$OUT/$name.want.txt"; then ok "save_text: $name writes su25.cfg.txt on save"
+        else bad "save_text: $name: no or wrong su25.cfg.txt"; fi
+    elif [ ! -f "$OUT/$name.cfg" ]; then bad "save_text: $name: the game did not save"
+    elif [ -e "$OUT/$name.cfg.txt" ]; then bad "save_text: $name wrote a .txt"
+    else ok "save_text: $name writes no .txt"; fi
+}
+printf '[save]\ntext_copy = true\n' > "$OUT/old.ini"
+printf '[mods]\nsave_text = on\n' > "$OUT/mods.ini"
+copy default no
+copy mod yes --mod save_text
+copy mods_ini yes --settings "$OUT/mods.ini"
+copy old_key yes --settings "$OUT/old.ini"
+grep -q "text_copy = true is now the save_text mod" "$OUT/old_key.err" && ok "save_text: the old key says so on stderr" ||
+    bad "save_text: no note for [save] text_copy"
+copy old_key_no_mod no --settings "$OUT/old.ini" --no-mod save_text
+copy old_key_original no --settings "$OUT/old.ini" --original
+cmp -s "$OUT/default.cfg" "$OUT/mod.cfg" && ok "save_text: su25.cfg is the same with the mod on" ||
+    bad "save_text: the mod changed su25.cfg"
 exit $fail

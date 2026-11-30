@@ -66,7 +66,7 @@ The file is the original's binary format (the original game loads it too); for a
 ./build/cmake/sturmovik --export-save roster.txt      # su25.cfg (or --cfg FILE) as text, - = stdout
 ./build/cmake/sturmovik --import-save roster.txt      # and back, byte for byte
 ```
-The fields are described in the text itself and in `docs/formats/cfg.md`; `[save] text_copy = true` in the settings also writes `su25.cfg.txt` next to the roster whenever the game saves.
+The fields are described in the text itself and in `docs/formats/cfg.md`. These two tools are always there; the `save_text` mod (off by default: `--mod save_text` or `[mods] save_text = on`) also writes `su25.cfg.txt` next to the roster whenever the game saves. An older settings file's `[save] text_copy = true` still switches it on (the game says so once on stderr).
 
 ## Settings
 Options the original does not have live in `$XDG_CONFIG_HOME/sturmovik/settings.ini` (Windows: `%APPDATA%\sturmovik\settings.ini`; `--settings FILE` to use another). The first windowed run writes it with every option at its default, commented; delete a line (or the file) to get the default back. Headless and scripted runs read no settings file unless `--settings` is given, so tests do not depend on yours.
@@ -76,9 +76,9 @@ Options the original does not have live in `$XDG_CONFIG_HOME/sturmovik/settings.
 | `[keyboard]` | in-flight key for every action (below) |
 | `[gamepad]` | in-flight buttons, stick/look axes, inversion, dead zones, response curve, throttle mode |
 | `[joystick]` | the same for a plain joystick / flight stick (buttons `joy0`, `joy1`, ...; axes by number) |
-| `[save]` | `text_copy`: also write `su25.cfg.txt` |
 | `[video]` | display options (renderer) |
 | `[sound]` | `hardware = auto\|on\|off`: real OPL / PC speaker, classic Windows build only (below) |
+| `[mods]` | each mod on or off (see "Mods"; the readable save copy, once `[save] text_copy`, is the `save_text` mod) |
 
 ```ini
 [keyboard]
@@ -232,8 +232,9 @@ Everything the original game doesn't have is a *mod*: a separate unit (one file 
 |---|---|---|---|
 | `key_help` | interface | **on** | **F12 key help** (F12 in flight, action `help`). The keyboard and gamepad controls with their current bindings, drawn over the paused game; any key closes it. It lists the enabled mods' keys after the original's. Off, F12 does nothing in flight, as in the original. |
 | `cinematic` | view | off | **Cinematic fly-by** (shift-F7, action `view_cinematic`). A camera on a landmark ahead of you (the control tower, a hangar, a radar or SAM site, a house, an oil tank, a bridge, a tank or truck...) turns to follow the Su-25 as it flies past, then cuts to the next landmark ahead, zooming in and out with the distance like a TV camera. It grows out of the original's track view (F6). Landmarks are picked while you fly below about 500 m (1600 ft); with none ahead, the camera takes F6's spot on the ground. Higher up, it hangs in the air ahead of you where your flight path leads, off to one side, so you fly past it with the ground behind you. |
+| `save_text` | interface | off | **Readable save copy.** Whenever the game saves `su25.cfg`, it also writes `su25.cfg.txt` next to it: the pilot roster as text, the `--export-save` format (the binary file stays the real one). Was `[save] text_copy = true`, which still switches it on. `--export-save` / `--import-save` work without it. |
 
-The rest of the port's additions (the modern display, absolute throttle, the readable save copy, the roster at start, full screen for couch play) are moving into mods one by one; until then they work as described in their own sections. Only the F12 key help starts on.
+The rest of the port's additions (the modern display, absolute throttle, the roster at start, full screen for couch play) are moving into mods one by one; until then they work as described in their own sections. Only the F12 key help starts on.
 
 ## Licence
 Copyright (C) 2026 the sturmovik contributors. This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`LICENSE`). Bundled: Nuked-OPL3 (LGPL-2.1-or-later, `third_party/nuked-opl3/LICENSE`); release packages also include SDL3 (zlib licence); the Windows package also the statically linked mingw-w64 runtime and LLVM compiler-rt builtins (their notices are in its `licenses\`).
