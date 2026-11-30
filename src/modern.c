@@ -1,4 +1,6 @@
-/* Modern display options and the compositor (see modern.h). */
+/* Modern display options and the compositor (see modern.h): the machinery of the modern_display
+ * mod (src/mods/modern_display.c), which switches it on with modern_enable. The window options
+ * (--window, --fullscreen, modern_start_fullscreen) are the core's and work without it. */
 #include "modern.h"
 
 #include <math.h>
@@ -17,7 +19,9 @@ static struct {
     bool preset, classic;
 } A = {0, -1, -1, 0, 0, -1, 0, 0, false, false};
 
+static bool g_enabled;             /* the modern_display mod (modern_enable) */
 static bool g_off;                 /* F11 */
+static bool g_cfg_display;         /* modern.cfg names a display option (modern, res, aspect, ...) */
 static bool g_cfg_full;            /* modern.cfg names fullscreen (it then wins over modern_start_fullscreen) */
 static bool g_valid;               /* a modern frame to composite */
 static uint8_t g_snap[SCREEN_W * SCREEN_H];
@@ -84,6 +88,17 @@ bool modern_arg(int argc, char **argv, int *i)
     return true;
 }
 
+void modern_enable(void) { g_enabled = true; }
+
+int modern_args_want(void)
+{
+    /* an option asking for something the original doesn't have; the original's own values (--res 1,
+     * --aspect 4:3, --view-dist 1, --no-interp) don't ask for the mod: RecompLauncher's view
+     * distance slider always passes --view-dist, 1 by default */
+    if (A.preset || A.res > 1 || A.aspect_mode > MODERN_ASPECT_ORIGINAL || A.view > 1.0 || A.interp == 1) return 1;
+    return A.classic ? 0 : -1;
+}
+
 static const char *settings_path(void)
 {
     static char p[1024];
@@ -93,7 +108,7 @@ static const char *settings_path(void)
 
 void modern_load_settings(void)
 {
-    if (A.classic) return;
+    if (A.classic || !g_enabled) return;
     FILE *f = fopen(settings_path(), "rb");
     if (!f) return;
     char line[256];
@@ -108,6 +123,7 @@ void modern_load_settings(void)
         if (!eq) continue;
         *eq = 0;
         if (sscanf(line, " %31s", kv[n].k) != 1 || sscanf(eq + 1, " %63s", kv[n].v) != 1) continue;
+        if (strcmp(kv[n].k, "window") && strcmp(kv[n].k, "fullscreen")) g_cfg_display = true;
         if (!strcmp(kv[n].k, "modern")) pre = atoi(kv[n].v) != 0;
         else n++;
     }
@@ -135,11 +151,16 @@ void modern_args_apply(void)
         double ta = g_modern.test_alpha;
         g_modern = (modern_opts){1, MODERN_ASPECT_ORIGINAL, 4.0 / 3.0, 1.0, false, 0, 0, false, ta};
     }
-    if (A.preset) preset(&g_modern);
-    if (A.res) g_modern.res = A.res;
-    if (A.aspect_mode >= 0) g_modern.aspect_mode = A.aspect_mode, g_modern.aspect = A.aspect > 0 ? A.aspect : g_modern.aspect;
-    if (A.view > 0) g_modern.view = A.view;
-    if (A.interp >= 0) g_modern.interp = A.interp;
+    if (g_enabled) { /* the display options: only with the modern_display mod */
+        /* the mod switched on with nothing to say how ([mods] modern_display = on, no modern.cfg
+         * display keys, no option asking for it): the --modern preset, under the options given */
+        if (!A.classic && !g_cfg_display && modern_args_want() < 0) preset(&g_modern);
+        if (A.preset) preset(&g_modern);
+        if (A.res) g_modern.res = A.res;
+        if (A.aspect_mode >= 0) g_modern.aspect_mode = A.aspect_mode, g_modern.aspect = A.aspect > 0 ? A.aspect : g_modern.aspect;
+        if (A.view > 0) g_modern.view = A.view;
+        if (A.interp >= 0) g_modern.interp = A.interp;
+    }
     if (A.w > 0 && A.h > 0) g_modern.win_w = A.w, g_modern.win_h = A.h;
     if (A.full >= 0) g_modern.fullscreen = A.full;
     else if (!g_cfg_full && g_start_full) g_modern.fullscreen = true;
@@ -150,11 +171,11 @@ static bool configured(void)
     return g_modern.res > 1 || g_modern.aspect_mode != MODERN_ASPECT_ORIGINAL || g_modern.view != 1.0 || g_modern.interp;
 }
 
-bool modern_on(void) { return !g_off && configured(); }
+bool modern_on(void) { return g_enabled && !g_off && configured(); }
 
 void modern_toggle(void)
 {
-    if (!configured()) return;
+    if (!g_enabled || !configured()) return;
     g_off = !g_off;
     g_valid = false;
     rhd_cut();

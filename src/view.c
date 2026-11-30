@@ -346,6 +346,7 @@ int view_main(int argc, char **argv)
     int cp_key = -1;
     if (overlay && pic_load("CP_FRG2.PIC", &cp) == 0) cp_key = cp.px[40 * cp.w + 160];
 
+    if (modern_args_want() > 0) modern_enable(); /* the viewer: the modern display when asked for */
     modern_args_apply();
     {
         int ww, wh;

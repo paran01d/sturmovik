@@ -14,7 +14,8 @@ cinematic = on
 
 or for one run with `--mod NAME`, `--no-mod NAME` and `--original` (every mod off). `--list-mods`
 lists them with their state and keys. Which wins: `--mod` / `--no-mod NAME`, then an option that
-asks for one mod (`--roster` / `--no-roster` for `roster_first`; `mods_cli_imply`), then
+asks for one mod (`--roster` / `--no-roster` for `roster_first`; a modern display option such as
+`--res 2` or `--modern` for `modern_display`, `--classic` against it; `mods_cli_imply`), then
 `--original`, then `[mods]` (or an older settings key, below), then the mod's default. The order
 on the command line doesn't matter.
 
@@ -59,7 +60,9 @@ game only through these:
   the game starts), for each enabled mod. For a mod that sets a flag or installs a callback in the
   core: `save_text` sets `g_career_saved` (career.h, called after every save), `roster_first` sets
   `g_fe_roster_first` (frontend.h, the original's DS:00da), `absolute_throttle` calls
-  `controls_allow_absolute_throttle(true)`, `couch_fullscreen` calls `modern_start_fullscreen()`. `controls.c` and
+  `controls_allow_absolute_throttle(true)`, `couch_fullscreen` calls `modern_start_fullscreen()`, `modern_display` calls
+  `modern_enable()` (the modern display's machinery stays in modern.c / render_hd.c and does
+  nothing until then). `controls.c` and
   `settings.c` never call mod code (the pad test links them alone), so a mod that changes how they
   behave calls a small setter of theirs from here.
 - `key(g, code)`: an in-flight key code the original's key switch doesn't use. It is called from the
@@ -79,7 +82,8 @@ mods.
 
 A mod that had a command-line option before it was one keeps it: the option calls
 `mods_cli_imply("NAME", on)` from `main.c` while the command line is parsed (`--roster` /
-`--no-roster` switch `roster_first`). The player asked for it explicitly, so it beats `[mods]` and
+`--no-roster` switch `roster_first`; `modern_args_want()` tells `main.c` whether a display
+option asked for `modern_display`). The player asked for it explicitly, so it beats `[mods]` and
 `--original`; `--mod` / `--no-mod NAME` beat it.
 
 ## Older settings

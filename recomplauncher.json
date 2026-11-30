@@ -22,7 +22,7 @@
   "settings": [
     {
       "id": "look", "label": "Display", "in": "args", "group": "Display",
-      "help": "Modern draws sharper, fills the window, sees twice as far and smooths the frames; the rows below change one thing at a time.",
+      "help": "Modern draws sharper, fills the window, sees twice as far and smooths the frames; the rows below change one thing at a time. Any of them switches the Modern Display mod on; Original switches it off.",
       "choices": [
         { "label": "Game's option", "args": [] },
         { "label": "Original", "args": ["--classic"] },
@@ -128,6 +128,15 @@
         { "label": "Game's option", "args": [] },
         { "label": "On", "args": ["--mod", "couch_fullscreen"] },
         { "label": "Off", "args": ["--no-mod", "couch_fullscreen"] }
+      ]
+    },
+    {
+      "id": "mod_modern_display", "label": "Modern Display", "in": "args", "group": "Mods",
+      "help": "The modern display (sharper 3D, wider pictures, longer view, smooth frames; F11 in flight goes back to the original). The Display rows above also switch it on.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "modern_display"] },
+        { "label": "Off", "args": ["--no-mod", "modern_display"] }
       ]
     }
   ],

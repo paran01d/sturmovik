@@ -71,11 +71,12 @@ static void usage(void)
             "       sturmovik --view [--help]   3D world viewer (see view.c)\n"
             "       sturmovik --fly | --fly-script FILE   flight-model dev mode (see view.c)\n"
             "       sturmovik --play-song [NAME] | --sfx ID[,A,B] [--wav OUT.wav] [--device adlib|pc]   (soundtool.c)\n"
-            "  modern display (opt-in; README \"Modern display\"): --res N (3D at N x 320x200, 1..8),\n"
-            "           --aspect 4:3|16:9|16:10|21:9|W:H|window, --view-dist M (1..8), --interp | --no-interp,\n"
-            "           --modern (= --res 4 --aspect window --view-dist 2 --interp), --classic (original, ignore\n"
-            "           the settings file), --window WxH, --fullscreen; F11 in flight switches it on/off,\n"
-            "           Alt+Enter switches window/fullscreen\n"
+            "  modern display (the modern_display mod; README \"Modern display\"): --res N (3D at N x 320x200,\n"
+            "           1..8), --aspect 4:3|16:9|16:10|21:9|W:H|window, --view-dist M (1..8), --interp | --no-interp,\n"
+            "           --modern (= --res 4 --aspect window --view-dist 2 --interp): any of these switches the mod\n"
+            "           on for the run; --classic switches it off (original, ignore modern.cfg); F11 in flight\n"
+            "           switches it on/off. Window (always): --window WxH, --fullscreen; Alt+Enter switches\n"
+            "           window/fullscreen\n"
             "  mods (changes the original doesn't have; README \"Mods\"): --list-mods, --mod NAME, --no-mod NAME,\n"
             "           --original (every mod off: the 1990 game); the settings file's [mods] keeps the choice\n");
 }
@@ -151,6 +152,10 @@ int main(int argc, char **argv)
     /* settings.ini: interactive runs use the default file; headless/scripted runs only --settings */
     settings_extra_defaults = mods_write_defaults; /* the [mods] section of a new settings file */
     settings_init(settings_file, !(headless || shot));
+    { /* a modern display option asks for the modern_display mod for this run, --classic for none */
+        int want = modern_args_want();
+        if (want >= 0) mods_cli_imply("modern_display", want);
+    }
     mods_init();
     if (list_mods) {
         mods_list(stdout);
@@ -178,7 +183,8 @@ int main(int argc, char **argv)
 
     /* no screen given: play the game from the roster (interactive) */
     if (!screen && !shot && !headless) screen = "frontend";
-    /* modern display: the settings file only for interactive play, the flags always */
+    /* modern display (the modern_display mod): its settings file only for interactive play, the
+     * flags always; the window options also without the mod */
     if (!(headless || shot)) modern_load_settings();
     modern_args_apply();
     {
