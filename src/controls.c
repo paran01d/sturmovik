@@ -77,7 +77,6 @@ static const controls_action k_actions[] = {
     {"eject", 'C', {0}, "Shift+c", "", "", "eject"},
     {"rearm", 0x12, {0}, "Ctrl+r", "", "", "rearm (the mission scores nothing)"},
     {"quit", 0x03, {0}, "Ctrl+c", "", "", "quit to DOS (asks first)"},
-    {"help", 0x8600, {0}, "F12", "", "", "this key help (port addition)"},
 };
 #define NCORE ((int)(sizeof k_actions / sizeof k_actions[0]))
 

@@ -31,7 +31,6 @@
 #include "fixmath.h"
 #include "frontend.h"
 #include "gfx.h"
-#include "help.h"
 #include "hud.h"
 #include "input.h"
 #include "menu.h"
@@ -1248,7 +1247,6 @@ static bool handle_key(game_t *g, int k)
         g->stick_x = 0;
         return true;
     case 0x4c01: g->look_pitch = g->look_yaw = 0; hud_look_reset(); return true; /* 1068:0a39 */
-    case KEY_F12: help_show(g); return true; /* key help overlay (port addition) */
     case 0x8500: modern_toggle(); return true; /* F11: modern / original display (port addition) */
     case 0x3b00: set_view_mode(g, VIEW_COCKPIT); return true;
     case 0x3c00: set_view_mode(g, VIEW_REVERSE); return true;

@@ -6,9 +6,11 @@
 #include "settings.h"
 
 /* ---- the mods: one line each (the mod itself is src/mods/NAME.c) ------------------------ */
+extern const mod mod_key_help;
 extern const mod mod_cinematic;
 
 static const mod *const k_mods[] = {
+    &mod_key_help,
     &mod_cinematic,
 };
 #define NMODS ((int)(sizeof k_mods / sizeof k_mods[0]))

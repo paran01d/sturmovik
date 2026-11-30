@@ -1,10 +1,15 @@
-#include "help.h"
-
+/* Mod "key_help": the F12 key help (not in the original, where F12 does nothing in flight). The
+ * keyboard and gamepad controls, with their current bindings, drawn over the paused game; any key
+ * closes it and the screen underneath is restored. It lists the other enabled mods' keys after
+ * the original's. The only mod that is on by default. Never changes the simulation. */
 #include <stdio.h>
 #include <string.h>
 
 #include "controls.h"
 #include "gfx.h"
+#include "mod.h"
+
+enum { KEY_F12 = 0x8600 }; /* BIOS extended code for F12: the original's key switch ignores it */
 
 /* A line of the key help: the label shown while its actions have their default bindings
  * (NULL = section title, then `what` is the title), else the current bindings (controls.h) of
@@ -113,8 +118,11 @@ static int column_keys(int x, int y)
     int n = (int)(sizeof k_keys / sizeof k_keys[0]);
     for (int i = 0; i < n; i++, y += LINE_H) row(x, y, 44, k_keys[i].key ? label(&k_keys[i], 0, buf, sizeof buf) : NULL, k_keys[i].what);
     /* the enabled mods' actions (mod.h), after the original's, with their current key */
-    for (int a = controls_core_count(); a < controls_count() && n < ROWS; a++, n++, y += LINE_H)
+    for (int a = controls_core_count(); a < controls_count() && n < ROWS; a++) {
+        if (!strcmp(controls_name(a), "help")) continue; /* this one: "F12 or any key: close" */
         row(x, y, 44, controls_describe(controls_name(a), 0, false, buf, sizeof buf), controls_what(a));
+        n++, y += LINE_H;
+    }
     return n;
 }
 
@@ -154,9 +162,8 @@ static int column_pad(int x, int y)
     return rows;
 }
 
-void help_draw(uint8_t *pixels)
+static void help_draw(void) /* into the bound framebuffer */
 {
-    (void)pixels; /* gfx draws into the bound framebuffer */
     gfx_reset_clip();
     /* the scene shows through a checkerboard, the text sits on solid black */
     gfx_fill_rect(0, 0, 320, 200, COL_BOX, 0x5a);
@@ -181,13 +188,36 @@ void help_draw(uint8_t *pixels)
     gfx_set_font(old);
 }
 
-void help_show(game_t *g)
+static void help_show(game_t *g)
 {
     static uint8_t saved[SCREEN_W * SCREEN_H];
     memcpy(saved, g->fb->pixels, sizeof saved);
     gfx_bind(g->fb);
-    help_draw(g->fb->pixels);
+    help_draw();
     game_wait_key(g);
     /* the cockpit redraws incrementally, so put back exactly what was on screen */
     memcpy(g->fb->pixels, saved, sizeof saved);
 }
+
+/* ---- the mod --------------------------------------------------------------------------- */
+static const controls_action k_actions[] = {
+    {"help", KEY_F12, {0}, "F12", "", "", "this key help"},
+};
+
+static bool key(game_t *g, int code)
+{
+    if (code != KEY_F12) return false;
+    help_show(g);
+    return true;
+}
+
+const mod mod_key_help = {
+    .id = "key_help",
+    .name = "F12 key help",
+    .about = "F12 in flight: the keys and buttons, with their current bindings, over the paused game",
+    .kind = MOD_INTERFACE,
+    .default_on = true,
+    .actions = k_actions,
+    .nactions = 1,
+    .key = key,
+};

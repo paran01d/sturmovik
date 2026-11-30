@@ -71,10 +71,12 @@ A mod's keys are controls actions (`controls_action` in `src/controls.h`). The c
 the original's in-flight switch would see: a shifted F-key is `scan << 8 | 2` (Shift+F7 = `0x4102`),
 a letter is its character. Pick one the original doesn't use. While the mod is on, the action joins
 the bindings: players can rebind it in `[keyboard]` / `[gamepad]` / `[joystick]`, and the F12 help
-lists it after the original's keys. While the mod is off its key does what it did in the original.
+lists it after the original's keys (the F12 help is itself a mod, `key_help`, the only one on by default). While the mod is off its key does what it did in the original.
 
 ## Tests
 
 Add the mod's cases to the suite that covers what it touches (a view: `tests/game/run.sh`). Test it
 with `--mod NAME`, and test that it does nothing when it is off (the default for every mod but the
-F12 help).
+F12 help, `key_help`; test that one with `--no-mod key_help`). A view or interface mod also checks
+that a scripted flight ends the same with it on and off (`tests/game/run.sh` compares the
+`SU_GAME_TRACE` lines).
