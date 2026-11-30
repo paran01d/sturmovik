@@ -5,7 +5,8 @@
 # Cases: takeoff + Ctrl-Q in the air, dive into the ground (killed -> funeral -> roster), a hop
 # that lands on the runway again (the runway hooks of src/collide.c), shift-C on the runway
 # (seat + chute, ditched), the in-flight menu's END MISSION, F3 (map) from the cockpit (used to
-# re-queue itself forever: the run is killed after 60 s).
+# re-queue itself forever: the run is killed after 60 s), the cinematic view (shift-F7, a port
+# addition) on the take-off: the flight ends as without it and the first landmark is the tower.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${BIN:-$ROOT/build/cmake/sturmovik}"
@@ -35,4 +36,9 @@ run hop_landing "status 1, dead 0, ejected 0" \
 run eject_runway "clock 1[0-9]s: status 1, dead 0, ejected 1" "400 key C\n5000 end\n"
 run menu_end "frame [0-9]{2}, clock 1s: status 1, dead 0, ejected 0" "10 key Esc\n11 key Enter\n1000 end\n"
 run f3_map_cockpit "frame 300, .*status 1, dead 0, ejected 0" "0 key 5\n100 key F3\n300 key CtrlQ\n"
+run cinematic_takeoff "status 6, dead 0, ejected 0" \
+    "0 key 5\n100 key sF7\n430 stick 0 70\n470 stick 0 0\n650 key g\n800 key CtrlQ\n"
+cine=$(SU_CINE_TRACE=1 timeout -s KILL 60 "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/t.cfg" \
+    --picks "$P" --keys "$K9" --flight "$OUT/cinematic_takeoff.txt" 2>&1 | grep -m1 "^cine:")
+if [[ "$cine" == "cine: tower at "* ]]; then echo "cinematic_tower ok"; else echo "cinematic_tower FAIL: $cine"; fail=1; fi
 exit $fail
