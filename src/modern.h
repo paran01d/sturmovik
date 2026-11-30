@@ -1,5 +1,5 @@
-/* Modern display options (Phase 4): higher-resolution 3D, widescreen, longer view distance and
- * interpolated frames, all opt-in. Without any of them (and always in headless runs unless the
+/* Modern display options (Phase 4, the modern_display mod): higher-resolution 3D, widescreen,
+ * longer view distance and interpolated frames, all opt-in. Without any of them (and always in headless runs unless the
  * flags are given) nothing here runs and the game is the original, pixel for pixel.
  *
  * How a frame is made (game.c): the original renderer draws the 3D view at 320x200 as always
@@ -32,6 +32,15 @@ typedef struct {
 
 extern modern_opts g_modern;
 
+/* the modern_display mod's enable hook: without it nothing here runs but the window options
+ * (--window WxH, --fullscreen, modern_start_fullscreen); modern.cfg is not read, the display
+ * options are ignored, modern_on() is false and F11 does nothing */
+void modern_enable(void);
+/* after the command line: 1 when a display option asked for the modern display (--modern, or
+ * --res, --aspect, --view-dist, --interp with a value the original doesn't have), 0 for --classic
+ * alone, -1 for neither (main.c turns the mod on / off for the run with it). With the mod on and
+ * neither modern.cfg display keys nor such an option, modern_args_apply uses the --modern preset. */
+int modern_args_want(void);
 /* command line: consumes argv[*i] (and its value) if it is a modern option; returns false if not.
  * --res N, --aspect 4:3|16:9|16:10|21:9|W:H|window, --view-dist M, --interp, --no-interp,
  * --modern (preset), --classic (everything original, ignore the settings file), --window WxH,
