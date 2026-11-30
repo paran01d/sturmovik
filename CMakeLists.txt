@@ -58,7 +58,8 @@ add_executable(sturmovik
     src/weapons.c
     src/damage.c
     src/game.c
-    src/cinematic.c
+    src/mod.c
+    src/mods/cinematic.c
     src/help.c
     src/hud.c
     src/cockpit.c
@@ -72,6 +73,7 @@ add_executable(sturmovik
     src/soundtool.c
     third_party/nuked-opl3/opl3.c
 )
+target_include_directories(sturmovik PRIVATE src) # src/mods/*.c include the core headers
 target_compile_options(sturmovik PRIVATE -Wall -Wextra -Wno-unused-parameter)
 if(STURMOVIK_WERROR)
     target_compile_options(sturmovik PRIVATE -Werror)

@@ -12,15 +12,8 @@
  * code = the key code the original's in-flight switch acts on (what the binding sends);
  * alt = other codes the switch treats the same (a plain-keyboard key producing one of them is
  * dropped once the action is rebound). Defaults = the port's fixed layouts before remapping. */
-typedef struct {
-    const char *name;
-    int code;
-    int alt[3];
-    const char *keys, *pad, *joy;
-    const char *what;
-} action_def;
 
-static const action_def k_actions[] = {
+static const controls_action k_actions[] = {
     {"stick_forward", 0x4800, {0}, "Up", "", "", "stick forward (nose down); with a pad/stick: look up"},
     {"stick_back", 0x5000, {0}, "Down", "", "", "stick back (nose up); with a pad/stick: look down"},
     {"stick_left", 0x4b00, {0}, "Left", "", "", "stick left (roll left)"},
@@ -67,7 +60,6 @@ static const action_def k_actions[] = {
     {"view_track", 0x4000, {0}, "F6", "", "", "tracking view"},
     {"view_orbit", 0x4002, {0}, "Shift+F6", "", "", "orbit view"},
     {"view_to_target", 0x4100, {0}, "F7", "", "", "player to target view"},
-    {"view_cinematic", 0x4102, {0}, "Shift+F7", "", "", "cinematic fly-by view (port addition)"},
     {"view_from_target", 0x4200, {0}, "F8", "", "", "target to player view"},
     {"view_overhead", 0x4300, {0}, "F9", "", "", "overhead view"},
     {"view_overhead_lower", 0x4302, {0}, "Shift+F9", "", "", "overhead view, lower"},
@@ -87,7 +79,26 @@ static const action_def k_actions[] = {
     {"quit", 0x03, {0}, "Ctrl+c", "", "", "quit to DOS (asks first)"},
     {"help", 0x8600, {0}, "F12", "", "", "this key help (port addition)"},
 };
-#define NACT ((int)(sizeof k_actions / sizeof k_actions[0]))
+#define NCORE ((int)(sizeof k_actions / sizeof k_actions[0]))
+
+/* the actions in use: the core's, then those of the enabled mods (controls_add_actions) */
+#define ACT_MAX (NCORE + 32)
+static controls_action g_act[ACT_MAX];
+static int g_nact;
+static const controls_action *g_extra[32];
+static int g_nextra;
+
+void controls_add_actions(const controls_action *a, int n)
+{
+    for (int i = 0; i < n && g_nextra < 32; i++) g_extra[g_nextra++] = &a[i];
+}
+
+static void build_actions(void)
+{
+    memcpy(g_act, k_actions, sizeof k_actions);
+    g_nact = NCORE;
+    for (int i = 0; i < g_nextra; i++) g_act[g_nact++] = *g_extra[i];
+}
 
 /* ---- names ------------------------------------------------------------------------------ */
 
@@ -204,8 +215,8 @@ typedef struct {
     int v[MAXB]; /* keyboard: id | mods << 16; buttons: the button */
 } blist;
 
-static blist g_bind[3][NACT];  /* [device][action] */
-static bool g_custom[3][NACT];  /* differs from the default */
+static blist g_bind[3][ACT_MAX];  /* [device][action] */
+static bool g_custom[3][ACT_MAX];  /* differs from the default */
 static controls_axes g_pad_axes, g_joy_axes;
 static const char *const k_section[3] = {"keyboard", "gamepad", "joystick"};
 
@@ -236,7 +247,7 @@ static blist parse_list(int dev, const char *s, const char *action)
 
 static const char *default_of(int dev, int a)
 {
-    return dev == 0 ? k_actions[a].keys : dev == 1 ? k_actions[a].pad : k_actions[a].joy;
+    return dev == 0 ? g_act[a].keys : dev == 1 ? g_act[a].pad : g_act[a].joy;
 }
 
 static void read_axes(controls_axes *ax, const char *sec, bool pad)
@@ -278,11 +289,12 @@ static void read_axes(controls_axes *ax, const char *sec, bool pad)
 
 void controls_init(void)
 {
+    build_actions();
     for (int dev = 0; dev < 3; dev++)
-        for (int a = 0; a < NACT; a++) {
-            blist def = parse_list(dev, default_of(dev, a), k_actions[a].name);
-            const char *v = settings_str(k_section[dev], k_actions[a].name, NULL);
-            g_bind[dev][a] = v ? parse_list(dev, v, k_actions[a].name) : def;
+        for (int a = 0; a < g_nact; a++) {
+            blist def = parse_list(dev, default_of(dev, a), g_act[a].name);
+            const char *v = settings_str(k_section[dev], g_act[a].name, NULL);
+            g_bind[dev][a] = v ? parse_list(dev, v, g_act[a].name) : def;
             g_custom[dev][a] = v && memcmp(&g_bind[dev][a], &def, sizeof def) != 0;
         }
     /* unknown action names are probably typos */
@@ -290,24 +302,24 @@ void controls_init(void)
         const char *k;
         for (int i = 0; (k = ini_key_at(settings(), k_section[dev], i)); i++) {
             bool known = false;
-            for (int a = 0; a < NACT && !known; a++) known = !strcasecmp(k, k_actions[a].name);
+            for (int a = 0; a < g_nact && !known; a++) known = !strcasecmp(k, g_act[a].name);
             static const char *const axis_keys[] = {"stick_x", "stick_y", "invert_x", "invert_y", "deadzone", "curve",
                 "sensitivity", "look_x", "look_y", "invert_look_x", "invert_look_y", "look_deadzone", "throttle",
                 "throttle_axis", "throttle_invert", "throttle_step_ms", "trigger_threshold"};
             for (size_t j = 0; dev && j < sizeof axis_keys / sizeof axis_keys[0] && !known; j++)
                 known = !strcasecmp(k, axis_keys[j]);
-            if (!known) fprintf(stderr, "settings: [%s] unknown action '%s'\n", k_section[dev], k);
+            if (!known) fprintf(stderr, "settings: [%s] unknown action '%s' (or its mod is off)\n", k_section[dev], k);
         }
     }
     /* the same input bound twice: say so (the rebound action wins, see lookup) */
     for (int dev = 0; dev < 3; dev++)
-        for (int a = 0; a < NACT; a++)
+        for (int a = 0; a < g_nact; a++)
             for (int i = 0; i < g_bind[dev][a].n; i++)
-                for (int b = a + 1; b < NACT; b++)
+                for (int b = a + 1; b < g_nact; b++)
                     for (int j = 0; j < g_bind[dev][b].n; j++)
                         if (g_bind[dev][a].v[i] == g_bind[dev][b].v[j])
-                            fprintf(stderr, "settings: [%s] %s and %s share an input\n", k_section[dev], k_actions[a].name,
-                                    k_actions[b].name);
+                            fprintf(stderr, "settings: [%s] %s and %s share an input\n", k_section[dev], g_act[a].name,
+                                    g_act[b].name);
     memset(&g_pad_axes, 0, sizeof g_pad_axes);
     memset(&g_joy_axes, 0, sizeof g_joy_axes);
     read_axes(&g_pad_axes, "gamepad", true);
@@ -325,7 +337,7 @@ static void ensure(void)
 static int lookup(int dev, int v)
 {
     for (int pass = 0; pass < 2; pass++)
-        for (int a = 0; a < NACT; a++) {
+        for (int a = 0; a < g_nact; a++) {
             if (g_custom[dev][a] != (pass == 0)) continue;
             for (int i = 0; i < g_bind[dev][a].n; i++)
                 if (g_bind[dev][a].v[i] == v) return a;
@@ -335,7 +347,7 @@ static int lookup(int dev, int v)
 
 static bool is_code_of(int a, int c)
 {
-    const action_def *d = &k_actions[a];
+    const controls_action *d = &g_act[a];
     return c && (d->code == c || d->alt[0] == c || d->alt[1] == c || d->alt[2] == c);
 }
 
@@ -345,9 +357,9 @@ int controls_key(int id, int mods, int fallback)
     int a = lookup(0, id | mods << 16);
     /* a default binding sends what the plain keyboard sends ('=' stays '=', not '+'), so the
      * defaults are exactly the keyboard as it was */
-    if (a >= 0) return !g_custom[0][a] && is_code_of(a, fallback) ? fallback : k_actions[a].code;
+    if (a >= 0) return !g_custom[0][a] && is_code_of(a, fallback) ? fallback : g_act[a].code;
     /* a key no binding names: as the plain keyboard has it, unless that is a rebound action */
-    for (a = 0; a < NACT; a++)
+    for (a = 0; a < g_nact; a++)
         if (is_code_of(a, fallback)) return g_custom[0][a] ? 0 : fallback;
     return fallback;
 }
@@ -356,14 +368,14 @@ int controls_pad_button(int button)
 {
     ensure();
     int a = lookup(1, button);
-    return a < 0 ? 0 : k_actions[a].code;
+    return a < 0 ? 0 : g_act[a].code;
 }
 
 int controls_joy_button(int button)
 {
     ensure();
     int a = lookup(2, button);
-    return a < 0 ? 0 : k_actions[a].code;
+    return a < 0 ? 0 : g_act[a].code;
 }
 
 const controls_axes *controls_pad_axes(void) { return ensure(), &g_pad_axes; }
@@ -371,14 +383,16 @@ const controls_axes *controls_joy_axes(void) { return ensure(), &g_joy_axes; }
 
 static int action_index(const char *name)
 {
-    for (int a = 0; a < NACT; a++)
-        if (!strcmp(k_actions[a].name, name)) return a;
+    ensure();
+    for (int a = 0; a < g_nact; a++)
+        if (!strcmp(g_act[a].name, name)) return a;
     return -1;
 }
 
-int controls_count(void) { return NACT; }
-const char *controls_name(int i) { return i >= 0 && i < NACT ? k_actions[i].name : NULL; }
-const char *controls_what(int i) { return i >= 0 && i < NACT ? k_actions[i].what : NULL; }
+int controls_count(void) { ensure(); return g_nact; }
+int controls_core_count(void) { return NCORE; }
+const char *controls_name(int i) { ensure(); return i >= 0 && i < g_nact ? g_act[i].name : NULL; }
+const char *controls_what(int i) { ensure(); return i >= 0 && i < g_nact ? g_act[i].what : NULL; }
 
 bool controls_is_default(const char *action, int device)
 {
@@ -422,14 +436,14 @@ void controls_write_defaults(FILE *f)
             "; Right Home End PgUp PgDn Ins Del Kp5 KpMinus KpPlus (Kp1..Kp9, Kp0, KpPeriod are the\n"
             "; same keys as the cursor block, as on the PC), with Shift+ and/or Ctrl+ in front (Ctrl+Up). A key that no binding\n"
             "; names keeps its plain meaning unless that action has been rebound.\n");
-    for (int a = 0; a < NACT; a++) fprintf(f, "%-20s = %-30s ; %s\n", k_actions[a].name, k_actions[a].keys, k_actions[a].what);
+    for (int a = 0; a < NCORE; a++) fprintf(f, "%-20s = %-30s ; %s\n", k_actions[a].name, k_actions[a].keys, k_actions[a].what);
     fprintf(f,
             "\n[gamepad]\n"
             "; In-flight buttons (the menus always use d-pad/stick = arrows, A/Start = Enter, B/Back = Esc,\n"
             "; LB/RB = PgUp/PgDn, Y/X = y/n). Buttons (Xbox names, by position): a b x y lb rb back start\n"
             "; guide ls rs (stick clicks) dpup dpdown dpleft dpright misc1 paddle1..4 touchpad, and lt rt\n"
             "; (a trigger pressed past half way). Actions not listed here have no button.\n");
-    for (int a = 0; a < NACT; a++)
+    for (int a = 0; a < NCORE; a++)
         if (*k_actions[a].pad) fprintf(f, "%-20s = %s\n", k_actions[a].name, k_actions[a].pad);
     fprintf(f,
             "; Axes: leftx lefty rightx righty lt rt, triggers (RT minus LT), none.\n"
@@ -458,7 +472,7 @@ void controls_write_defaults(FILE *f)
     fprintf(f,
             "\n[joystick]\n"
             "; A plain joystick / flight stick (used when no gamepad is connected). Buttons joy0, joy1, ...\n");
-    for (int a = 0; a < NACT; a++)
+    for (int a = 0; a < NCORE; a++)
         if (*k_actions[a].joy) fprintf(f, "%-20s = %s\n", k_actions[a].name, k_actions[a].joy);
     fprintf(f,
             "stick_x = 0                   ; axis numbers\n"

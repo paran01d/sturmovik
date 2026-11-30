@@ -1,10 +1,14 @@
-#include "cinematic.h"
-
+/* Mod "cinematic": the cinematic fly-by view (Shift+F7). A camera on a landmark ahead of the
+ * plane (the control tower, a hangar, a house, a SAM site...) turns to follow it as it flies past,
+ * then cuts to the next landmark ahead. It grows out of the original's tracking view (F6), which
+ * puts one fixed camera 2500 units ahead; with no landmark in reach it falls back to that spot,
+ * and higher up it hangs a camera in the air on the flight path. Never changes the simulation. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "geom.h"
+#include "mod.h"
 #include "model.h"
 
 /* Landmarks worth a camera, by model name (model.h: lower case), and how much we like them.
@@ -170,7 +174,7 @@ static void pick(const rworld *w, const robj *S)
     }
 }
 
-void cine_start(const rworld *w, const robj *subject)
+static void cine_start(const rworld *w, const robj *subject)
 {
     memset(&C, 0, sizeof C);
     pick(w, subject);
@@ -200,7 +204,7 @@ static int64_t dist_to(const robj *S, const rcamera *cam, int64_t *ahead)
     return (int64_t)r;
 }
 
-bool cine_update(const rworld *w, const robj *subject, rcamera *cam, int *zoom_bias)
+static bool cine_update(const rworld *w, const robj *subject, rcamera *cam, int *zoom_bias)
 {
     bool cut = false;
     if (C.moving || C.last[0] | C.last[1] | C.last[2]) {
@@ -227,3 +231,45 @@ bool cine_update(const rworld *w, const robj *subject, rcamera *cam, int *zoom_b
     *zoom_bias = C.bias;
     return cut;
 }
+
+/* ---- the mod --------------------------------------------------------------------------- */
+enum { KEY_CINEMATIC = 0x4102 }; /* Shift+F7 as the keyboard sends it: unused by the original */
+
+static const controls_action k_actions[] = {
+    {"view_cinematic", KEY_CINEMATIC, {0}, "Shift+F7", "", "", "cinematic fly-by"},
+};
+
+extern const mod mod_cinematic;
+
+static bool key(game_t *g, int code)
+{
+    if (code != KEY_CINEMATIC) return false;
+    game_mod_view(g, &mod_cinematic);
+    return true;
+}
+
+static void view_start(game_t *g) { cine_start(&g->world, g->subject); }
+
+static bool view_camera(game_t *g, rcamera *c, int *yaw, int *pitch, int *roll, int *zoom_bias)
+{
+    const robj *S = g->subject;
+    bool cut = cine_update(&g->world, S, c, zoom_bias);
+    int32_t to[3] = {S->x, S->y, S->z}, from[3] = {c->x, c->y, c->z}; /* aimed like F6's camera */
+    int16_t h, p;
+    geom_heading_pitch(to, from, &h, &p);
+    *yaw = h, *pitch = p, *roll = 0;
+    return cut;
+}
+
+const mod mod_cinematic = {
+    .id = "cinematic",
+    .name = "Cinematic fly-by view",
+    .about = "Shift+F7: a camera on landmarks ahead follows the plane as it flies past",
+    .kind = MOD_VIEW,
+    .default_on = false,
+    .actions = k_actions,
+    .nactions = 1,
+    .key = key,
+    .view_start = view_start,
+    .view_camera = view_camera,
+};

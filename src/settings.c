@@ -212,6 +212,8 @@ static const char k_sound_defaults[] =
     "; inpout32.dll next to the program; off = always the emulation\n"
     "hardware = auto\n";
 
+void (*settings_extra_defaults)(FILE *f);
+
 void settings_write_defaults(FILE *f)
 {
     fprintf(f, "; Sturmovik settings (port addition; the original game has none of these).\n"
@@ -224,6 +226,10 @@ void settings_write_defaults(FILE *f)
     fputs(k_save_defaults, f);
     fputc('\n', f);
     fputs(k_sound_defaults, f);
+    if (settings_extra_defaults) {
+        fputc('\n', f);
+        settings_extra_defaults(f);
+    }
 }
 
 static void set_settings(ini *f)

@@ -9,6 +9,7 @@
 #include "frontend.h"
 #include "game.h"
 #include "input.h"
+#include "mod.h"
 #include "modern.h"
 #include "pic.h"
 #include "platform.h"
@@ -75,7 +76,9 @@ static void usage(void)
             "           --aspect 4:3|16:9|16:10|21:9|W:H|window, --view-dist M (1..8), --interp | --no-interp,\n"
             "           --modern (= --res 4 --aspect window --view-dist 2 --interp), --classic (original, ignore\n"
             "           the settings file), --window WxH, --fullscreen; F11 in flight switches it on/off,\n"
-            "           Alt+Enter switches window/fullscreen\n");
+            "           Alt+Enter switches window/fullscreen\n"
+            "  mods (changes the original doesn't have; README \"Mods\"): --list-mods, --mod NAME, --no-mod NAME,\n"
+            "           --original (every mod off: the 1990 game); the settings file's [mods] keeps the choice\n");
 }
 
 int main(int argc, char **argv)
@@ -90,6 +93,7 @@ int main(int argc, char **argv)
     unsigned seed = 1;
     bool headless = false;
     int intro = -1, protect = 0, roster = -1;
+    bool list_mods = false;
     plat_os_init();
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--view") || !strcmp(argv[i], "--fly") || !strcmp(argv[i], "--fly-script")) return view_main(argc, argv);
@@ -131,6 +135,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--shot-dir") && i + 1 < argc) g_game_opts.shot_dir = argv[++i];
         else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) g_game_opts.shot_every = atoi(argv[++i]);
         else if (modern_arg(argc, argv, &i)) continue;
+        else if (mods_arg(argc, argv, &i)) continue;
+        else if (!strcmp(argv[i], "--list-mods")) list_mods = true;
         else { usage(); return 2; }
     }
     if (export_save || import_save) { /* the roster as text (savetext.h): no game data needed */
@@ -144,7 +150,13 @@ int main(int argc, char **argv)
         return save_export(src, export_save);
     }
     /* settings.ini: interactive runs use the default file; headless/scripted runs only --settings */
+    settings_extra_defaults = mods_write_defaults; /* the [mods] section of a new settings file */
     settings_init(settings_file, !(headless || shot));
+    mods_init();
+    if (list_mods) {
+        mods_list(stdout);
+        return 0;
+    }
     save_text_install(); /* [save] text_copy */
     static char data_next_to_exe[1024];
     if (!data_given && ea_open(data) != 0) { /* no --data and no ./su25: try su25/ next to the program */

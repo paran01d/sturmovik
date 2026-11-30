@@ -186,7 +186,7 @@ Run `./build/cmake/sturmovik --data su25` and the game starts with the title seq
 | F1 F2 F3 | cockpit, reverse, campaign map |
 | F4 / sF4, F5 / sF5, F6 / sF6 | side views, chase / front, track / orbit |
 | F7 F8 F9 F10 | player→target, target→player, overhead, target cockpit |
-| sF7 | cinematic fly-by (port addition, below) |
+| sF7 | cinematic fly-by (the `cinematic` mod, off by default; see "Mods") |
 | + / −, ctrl-arrows | zoom, look around |
 | Backspace, h / H | panel on/off, HUD colour next / previous |
 | , / . | RWR scope range |
@@ -195,7 +195,6 @@ Run `./build/cmake/sturmovik --data su25` and the game starts with the title seq
 
 Take-off: `5` for full power, wait for speed, tap Down twice to rotate, `g` to raise the gear once climbing.
 
-**Cinematic fly-by (shift-F7, not in the original).** A camera on a landmark ahead of you (the control tower, a hangar, a radar or SAM site, a house, an oil tank, a bridge, a tank or truck...) turns to follow the Su-25 as it flies past, then cuts to the next landmark ahead, zooming in and out with the distance like a TV camera. It grows out of the original's track view (F6), which puts one camera on the ground 2500 units ahead. Landmarks are picked while you fly below about 500 m (1600 ft); with none ahead, the camera takes F6's spot on the ground. Higher up, it hangs in the air ahead of you where your flight path leads, off to one side, so you fly past it with the ground behind you. It is a view like the others: it doesn't pause, and the game plays on as usual (`view_cinematic` in `[keyboard]` / `[gamepad]` to put it on another key or a button).
 
 **Gamepad** (any SDL-supported pad; plug it in at any time)
 | | Menus | Flight |
@@ -225,6 +224,15 @@ Take-off: `5` for full power, wait for speed, tap Down twice to rotate, `g` to r
 **F11** in flight switches between the modern and the original display; **Alt+Enter** (any screen) switches between a window and fullscreen. The same settings can be kept in `$XDG_CONFIG_HOME/sturmovik/modern.cfg` (default `~/.config/sturmovik/modern.cfg`; Windows `%APPDATA%\sturmovik\modern.cfg`), one `key = value` per line: `modern = 1` (the preset), `res`, `aspect`, `view_dist`, `interp`, `window` (e.g. `1600x900`), `fullscreen`; command-line options override it. The file is read only when playing, never by headless/scripted runs, which use only the options given on their command line. `--view` (the world viewer) takes the same options. Headless screenshots with modern options are the composited hi-res frame (e.g. 1278×600 for `--res 3 --aspect 16:9`).
 
 A flight stick works too: axes 0/1 are the stick, a throttle lever (axis 2, or 3 with a twist rudder) sets the throttle, and the buttons are fire, next target, gear, brakes, weapon −/+, airbrake, waypoint (all of it, and the pad layout above, can be changed under `[gamepad]` / `[joystick]` in the settings). With several controllers connected, pick one with `SU25_PAD=<part of its name>`.
+
+## Mods
+Everything the original game doesn't have is a *mod*: a separate unit (one file in `src/mods/`) that you switch on or off. With every mod off the game is the 1990 original; what the port needs to run on a modern PC (the window, sound output, controllers, the config folder, launcher support) is not a mod. `settings.ini` has a `[mods]` section listing each one with what it does (`NAME = on` / `off`); for one run, `--mod NAME` / `--no-mod NAME`, or `--original` for none; `--list-mods` lists them. A mod's keys are actions like the others (rebind them in `[keyboard]` / `[gamepad]` / `[joystick]`) and show in the F12 help, but only while it is on: off, its keys do what they did in the original (nothing). `docs/mods.md` explains how to write one.
+
+| Mod | Kind | Default | What |
+|---|---|---|---|
+| `cinematic` | view | off | **Cinematic fly-by** (shift-F7, action `view_cinematic`). A camera on a landmark ahead of you (the control tower, a hangar, a radar or SAM site, a house, an oil tank, a bridge, a tank or truck...) turns to follow the Su-25 as it flies past, then cuts to the next landmark ahead, zooming in and out with the distance like a TV camera. It grows out of the original's track view (F6). Landmarks are picked while you fly below about 500 m (1600 ft); with none ahead, the camera takes F6's spot on the ground. Higher up, it hangs in the air ahead of you where your flight path leads, off to one side, so you fly past it with the ground behind you. |
+
+The rest of the port's additions (the modern display, the F12 key help, absolute throttle, the readable save copy, the roster at start, full screen for couch play) are moving into mods one by one; until then they work as described in their own sections. Once they are all mods, only the F12 key help starts on.
 
 ## Licence
 Copyright (C) 2026 the sturmovik contributors. This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`LICENSE`). Bundled: Nuked-OPL3 (LGPL-2.1-or-later, `third_party/nuked-opl3/LICENSE`); release packages also include SDL3 (zlib licence); the Windows package also the statically linked mingw-w64 runtime and LLVM compiler-rt builtins (their notices are in its `licenses\`).

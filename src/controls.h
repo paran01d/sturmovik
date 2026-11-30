@@ -41,6 +41,23 @@ typedef struct {
     int trigger_threshold;   /* step mode, gamepad: trigger travel that counts as held */
 } controls_axes;
 
+/* An in-flight action: code = the key code the original's in-flight switch acts on (what the
+ * binding sends); alt = other codes the switch treats the same (a plain-keyboard key producing one
+ * of them is dropped once the action is rebound); keys / pad / joy = the default bindings (the
+ * settings syntax); what = the description in the defaults file and the help. */
+typedef struct {
+    const char *name;
+    int code;
+    int alt[3];
+    const char *keys, *pad, *joy;
+    const char *what;
+} controls_action;
+
+/* actions a mod adds (mod.c, for the enabled mods, before the first controls call): they join
+ * the bindings, the settings sections and the help like the core's; `a` must stay valid */
+void controls_add_actions(const controls_action *a, int n);
+int controls_core_count(void); /* the core's actions come first; the rest are mods' */
+
 /* (re)read the bindings and axes from the settings (settings_init first) */
 void controls_init(void);
 /* in-flight key: the code for physical key `id` with `mods`; fallback = the code the plain
