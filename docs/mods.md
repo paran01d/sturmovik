@@ -13,7 +13,10 @@ cinematic = on
 ```
 
 or for one run with `--mod NAME`, `--no-mod NAME` and `--original` (every mod off). `--list-mods`
-lists them with their state and keys.
+lists them with their state and keys. Which wins: `--mod` / `--no-mod NAME`, then an option that
+asks for one mod (`--roster` / `--no-roster` for `roster_first`; `mods_cli_imply`), then
+`--original`, then `[mods]` (or an older settings key, below), then the mod's default. The order
+on the command line doesn't matter.
 
 ## The parts
 
@@ -54,7 +57,8 @@ game only through these:
 
 - `enable()`: once, from `mods_init` (after the settings file and the command line are read, before
   the game starts), for each enabled mod. For a mod that sets a flag or installs a callback in the
-  core: `save_text` sets `g_career_saved` (career.h, called after every save). `controls.c` and
+  core: `save_text` sets `g_career_saved` (career.h, called after every save), `roster_first` sets
+  `g_fe_roster_first` (frontend.h, the original's DS:00da). `controls.c` and
   `settings.c` never call mod code (the pad test links them alone), so a mod that changes how they
   behave calls a small setter of theirs from here.
 - `key(g, code)`: an in-flight key code the original's key switch doesn't use. It is called from the
@@ -69,6 +73,13 @@ game only through these:
 
 New hook points are added when a mod needs them: each is one call in the core, made only for enabled
 mods.
+
+## Options of their own
+
+A mod that had a command-line option before it was one keeps it: the option calls
+`mods_cli_imply("NAME", on)` from `main.c` while the command line is parsed (`--roster` /
+`--no-roster` switch `roster_first`). The player asked for it explicitly, so it beats `[mods]` and
+`--original`; `--mod` / `--no-mod NAME` beat it.
 
 ## Older settings
 

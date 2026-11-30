@@ -102,6 +102,15 @@
         { "label": "On", "args": ["--mod", "save_text"] },
         { "label": "Off", "args": ["--no-mod", "save_text"] }
       ]
+    },
+    {
+      "id": "mod_roster_first", "label": "Roster First", "in": "args", "group": "Mods",
+      "help": "Always start at the pilot roster. Off, the game goes straight to your active pilot, as in the original.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "roster_first"] },
+        { "label": "Off", "args": ["--no-mod", "roster_first"] }
+      ]
     }
   ],
   "actions": [
