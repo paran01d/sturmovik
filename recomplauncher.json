@@ -70,7 +70,7 @@
     },
     {
       "id": "fullscreen", "label": "Full Screen", "in": "args", "group": "Display",
-      "help": "Alt+Enter also switches while you play. Big Picture mode always starts full screen.",
+      "help": "Alt+Enter also switches while you play. With the Couch Full Screen mod on, Big Picture mode always starts full screen.",
       "choices": [
         { "label": "Game's option", "args": [] },
         { "label": "Full screen", "args": ["--fullscreen"] }
@@ -119,6 +119,15 @@
         { "label": "Game's option", "args": [] },
         { "label": "On", "args": ["--mod", "absolute_throttle"] },
         { "label": "Off", "args": ["--no-mod", "absolute_throttle"] }
+      ]
+    },
+    {
+      "id": "mod_couch_fullscreen", "label": "Couch Full Screen", "in": "args", "group": "Mods",
+      "help": "Start full screen in Big Picture mode and in Steam's Gaming Mode. Off, the game opens a window unless Full Screen is set.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "couch_fullscreen"] },
+        { "label": "Off", "args": ["--no-mod", "couch_fullscreen"] }
       ]
     }
   ],

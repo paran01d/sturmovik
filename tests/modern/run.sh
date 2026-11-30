@@ -14,6 +14,9 @@
 #                replayed, not redrawn from the game's RNG)
 #   far          --view-dist 4 draws more objects than 1x from the same viewpoint
 #   interp       --interp-alpha 0 / 0.5 / 1 give three different pictures of a moving scene
+#   couch        the couch_fullscreen mod: RECOMPLAUNCHER_MODE=bigpicture, SteamGamepadUI=1 and
+#                GAMESCOPE_WAYLAND_DISPLAY ask for full screen only with --mod couch_fullscreen;
+#                --fullscreen works without it (SU_WINDOW_TRACE prints the window request)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tests/pyenv.sh"
@@ -111,4 +114,22 @@ for a in 0 0.5 1; do fly "$OUT/i$a" "$P_DAY" "$K9" "$OUT/takeoff.txt" --res 2 --
 if ! cmp -s "$OUT/i0/roll300.ppm" "$OUT/i0.5/roll300.ppm" && ! cmp -s "$OUT/i0.5/roll300.ppm" "$OUT/i1/roll300.ppm" &&
    ! cmp -s "$OUT/i0/roll300.ppm" "$OUT/i1/roll300.ppm" && cmp -s "$OUT/i1/roll300.ppm" "$OUT/r2/roll300.ppm"; then ok interp
 else bad interp "alpha frames not distinct (or alpha 1 != no interpolation)"; fi
+
+# couch: the window request (headless: nothing opens) with the couch variables, mod off and on
+cw() { # name want env... -- args...
+    local name="$1" want="$2"; shift 2
+    local e=() ; while [ "$1" != "--" ]; do e+=("$1"); shift; done; shift
+    local got; got=$(env -u RECOMPLAUNCHER_MODE -u SteamGamepadUI -u GAMESCOPE_WAYLAND_DISPLAY "${e[@]}" SU_WINDOW_TRACE=1 \
+        "$BIN" --data "$D" --screen roster --headless --keys "" --shot "$OUT/w.ppm" "$@" 2>&1 | sed -n 's/^window: .*fullscreen //p')
+    [ "$got" = "$want" ] && ok "couch $name" || bad "couch $name" "fullscreen $got, want $want"
+}
+cw plain                 0 --
+cw bigpicture_off        0 RECOMPLAUNCHER_MODE=bigpicture --
+cw steam_off             0 SteamGamepadUI=1 --
+cw gamescope_off         0 GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 --
+cw bigpicture_on         1 RECOMPLAUNCHER_MODE=bigpicture -- --mod couch_fullscreen
+cw steam_on              1 SteamGamepadUI=1 -- --mod couch_fullscreen
+cw gamescope_on          1 GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 -- --mod couch_fullscreen
+cw desktop_on            0 -- --mod couch_fullscreen
+cw fullscreen_core       1 -- --fullscreen --original
 exit $fail

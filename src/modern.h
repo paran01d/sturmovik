@@ -41,6 +41,9 @@ bool modern_arg(int argc, char **argv, int *i);
  * view_dist, interp, window, fullscreen, modern); for interactive runs, before the command line
  * options are applied (call modern_args_apply after it) */
 void modern_load_settings(void);
+/* start full screen unless --fullscreen or modern.cfg's fullscreen key says otherwise (the
+ * couch_fullscreen mod's enable hook, before modern_args_apply) */
+void modern_start_fullscreen(void);
 /* apply the command-line options collected by modern_arg (they override the settings file) */
 void modern_args_apply(void);
 /* any modern option set (and not switched off with F11) */

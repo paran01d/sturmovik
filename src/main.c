@@ -185,6 +185,7 @@ int main(int argc, char **argv)
         int ww, wh;
         modern_window_size(&ww, &wh);
         plat_set_window(ww, wh, g_modern.fullscreen);
+        if (getenv("SU_WINDOW_TRACE")) fprintf(stderr, "window: %dx%d, fullscreen %d\n", ww, wh, g_modern.fullscreen); /* test aid */
     }
     if (screen) {
         if (plat_init("Sturmovik", 3, headless || shot) != 0) return 1;

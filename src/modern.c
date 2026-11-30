@@ -18,7 +18,7 @@ static struct {
 } A = {0, -1, -1, 0, 0, -1, 0, 0, false, false};
 
 static bool g_off;                 /* F11 */
-static bool g_cfg_full;            /* modern.cfg names fullscreen (it then wins over the couch default) */
+static bool g_cfg_full;            /* modern.cfg names fullscreen (it then wins over modern_start_fullscreen) */
 static bool g_valid;               /* a modern frame to composite */
 static uint8_t g_snap[SCREEN_W * SCREEN_H];
 /* pixels the cockpit frame covers this frame (modern_cover_*): always 2D, even where the art has
@@ -126,14 +126,8 @@ void modern_load_settings(void)
     g_modern = o;
 }
 
-/* started for a controller on the couch, where there is no window to manage: RecompLauncher's
- * Big Picture mode, or Steam's Gaming Mode / Big Picture (Steam Deck: SteamGamepadUI=1 under
- * gamescope). Full screen then, unless modern.cfg names fullscreen (fullscreen = 0 keeps a window). */
-static bool couch_mode(void)
-{
-    const char *m = getenv("RECOMPLAUNCHER_MODE"), *s = getenv("SteamGamepadUI");
-    return (m && !strcmp(m, "bigpicture")) || (s && !strcmp(s, "1")) || getenv("GAMESCOPE_WAYLAND_DISPLAY");
-}
+static bool g_start_full; /* modern_start_fullscreen: the couch_fullscreen mod */
+void modern_start_fullscreen(void) { g_start_full = true; }
 
 void modern_args_apply(void)
 {
@@ -148,7 +142,7 @@ void modern_args_apply(void)
     if (A.interp >= 0) g_modern.interp = A.interp;
     if (A.w > 0 && A.h > 0) g_modern.win_w = A.w, g_modern.win_h = A.h;
     if (A.full >= 0) g_modern.fullscreen = A.full;
-    else if (!g_cfg_full && couch_mode()) g_modern.fullscreen = true;
+    else if (!g_cfg_full && g_start_full) g_modern.fullscreen = true;
 }
 
 static bool configured(void)
