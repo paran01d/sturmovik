@@ -87,6 +87,7 @@ same_flight() { # mod [extra args]
 }
 same_flight save_text
 same_flight roster_first
+RECOMPLAUNCHER_MODE=bigpicture same_flight couch_fullscreen
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_cine.ppm "$KEEP_SHOTS"/
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_on.ppm "$OUT"/help_off.ppm "$KEEP_SHOTS"/
 exit $fail
