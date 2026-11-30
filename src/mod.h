@@ -11,7 +11,8 @@
  * docs/mods.md has the details and a walk-through.
  *
  * Switched with [mods] NAME = on|off in settings.ini, or for one run with --mod NAME,
- * --no-mod NAME and --original (all off); --list-mods lists them. */
+ * --no-mod NAME and --original (all off; --mod NAME still switches that one on); --list-mods
+ * lists them. */
 #ifndef SU_MOD_H
 #define SU_MOD_H
 #include <stdbool.h>
@@ -57,6 +58,9 @@ typedef struct mod {
 /* command line: --mod NAME, --no-mod NAME, --original; true when argv[*i] was one (and its
  * argument consumed). --list-mods is answered by mods_list. */
 bool mods_arg(int argc, char **argv, int *i);
+/* another command-line option that asks for a mod for this run (--roster: roster_first on,
+ * --no-roster: off). It beats [mods] and --original; --mod / --no-mod NAME beat it. */
+void mods_cli_imply(const char *id, bool on);
 /* after settings_init: which mods are on ([mods], then the command line), and their actions
  * registered with the controls */
 void mods_init(void);

@@ -86,6 +86,7 @@ same_flight() { # mod [extra args]
     else echo "${m}_same_flight FAIL: the flight differs with the mod on"; fail=1; fi
 }
 same_flight save_text
+same_flight roster_first
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_cine.ppm "$KEEP_SHOTS"/
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_on.ppm "$OUT"/help_off.ppm "$KEEP_SHOTS"/
 exit $fail

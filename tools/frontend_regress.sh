@@ -34,12 +34,12 @@ rund() { # name ref cfg picks end debrief-picks keys [mission [extra args]]   (-
     cmp_ref "$name" "$ref"
 }
 
-run() { # name ref cfg picks keys
+run() { # name ref cfg picks keys [extra args]
     local name="$1" ref="$2" cfg="$3" picks="$4" keys="$5"
     [ -f "$ref" ] || { echo "$name skipped (no $ref)"; return; }
     rm -f "$OUT/t.cfg"; [ -n "$cfg" ] && cp "$cfg" "$OUT/t.cfg"
     "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/t.cfg" --picks "$picks" \
-        --keys "$keys" --shot "$OUT/$name.ppm" >/dev/null 2>&1
+        --keys "$keys" --shot "$OUT/$name.ppm" "${@:6}" >/dev/null 2>&1
     cmp_ref "$name" "$ref"
 }
 
@@ -69,6 +69,15 @@ run e9_missions_sel "$F/e9.png"  "$R" "5" "Esc,Enter,Enter,Down,Down"
 run e10_brief_fuel  "$F/e10.png" "$R" "5" "Esc,Enter,Enter,Down,Down,Enter"
 run e11_brief_fuel2 "$F/e11.png" "$R" "5" "Esc,Enter,Enter,Down,Down,Enter,PgDn"
 run e12_loadout_cpt "$F/e12.png" "$R" "5" "Esc,Enter,Enter,Down,Down,Enter,PgDn,Enter,Enter"
+# the roster_first mod: with an active pilot the original goes straight to Pravda (e1, the
+# default and --no-roster); with the mod (--mod, [mods], --roster) the roster comes first (e2)
+printf '[mods]\nroster_first = on\n' > "$OUT/roster.ini"
+run r1_rf_off       "$F/e1.png"  "$R" "5,1,1,24,3,2,2,7" "" --no-mod roster_first
+run r2_rf_mod       "$F/e2.png"  "$R" "5" "" --mod roster_first
+run r3_rf_flag      "$F/e2.png"  "$R" "5" "" --roster
+run r4_rf_ini       "$F/e2.png"  "$R" "5" "" --settings "$OUT/roster.ini"
+run r5_rf_ini_no    "$F/e1.png"  "$R" "5,1,1,24,3,2,2,7" "" --settings "$OUT/roster.ini" --no-roster
+run r6_rf_original  "$F/e2.png"  "$R" "5" "" --original --roster
 B="Enter,Down,Down,Enter"
 run h1_brief_fuel   "$F/h1.png"  "$R" "0,0,0,0,0,0,1,2,$Z,1,0" "$B"
 run h2_map92        "$F/h2.png"  "$R" "0,0,0,0,0,0,1,2,$Z,1,0" "$B,Enter,Enter"
