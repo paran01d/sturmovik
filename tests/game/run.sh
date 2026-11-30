@@ -7,7 +7,9 @@
 # (seat + chute, ditched), the in-flight menu's END MISSION, F3 (map) from the cockpit (used to
 # re-queue itself forever: the run is killed after 60 s), the cinematic mod's view (shift-F7) on
 # the take-off: off by default (shift-F7 does nothing, as in the original); with --mod cinematic
-# the flight ends as without it and the first landmark is the tower.
+# the flight ends as without it and the first landmark is the tower. The key_help mod (F12, on
+# by default): the help shows over the frame, any key closes it, and the flight (its trace,
+# line for line) is the same with --no-mod key_help, where F12 does nothing (the original).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${BIN:-$ROOT/build/cmake/sturmovik}"
@@ -45,4 +47,27 @@ c=$(cine --mod cinematic)
 if [[ "$c" == "cine: tower at "* ]]; then echo "cinematic_tower ok"; else echo "cinematic_tower FAIL: $c"; fail=1; fi
 c=$(cine)
 if [[ -z "$c" ]]; then echo "cinematic_off ok"; else echo "cinematic_off FAIL (the mod is off by default): $c"; fail=1; fi
+
+# key_help: F12 at frame 100, a shot of the frame while it waits, x closes it (x is a key the
+# original ignores, so with the mod off neither key does anything)
+printf '0 key 5\n100 key F12\n100 shot %s\n100 key x\n430 stick 0 70\n470 stick 0 0\n650 key g\n800 key CtrlQ\n' \
+    "$OUT/help.ppm" > "$OUT/help.txt"
+helpfly() { rm -f "$OUT/t.cfg"; SU_GAME_TRACE=1 timeout -s KILL 60 "$BIN" --data "$ROOT/su25" --screen frontend --headless \
+    --cfg "$OUT/t.cfg" --picks "$P" --keys "$K9" --flight "$OUT/help.txt" --shot "$OUT/help_end.ppm" "$@" 2>&1 |
+    grep -E "^trace:|mission over"; }
+helpfly > "$OUT/help_on.log"; cp "$OUT/help.ppm" "$OUT/help_on.ppm"
+helpfly --mod key_help > "$OUT/help_mod.log"; cp "$OUT/help.ppm" "$OUT/help_mod.ppm"
+helpfly --no-mod key_help > "$OUT/help_off.log"; cp "$OUT/help.ppm" "$OUT/help_off.ppm"
+n=$(grep -c "^trace:" "$OUT/help_on.log")
+if [ "$n" -gt 10 ] && cmp -s "$OUT/help_on.log" "$OUT/help_off.log" && grep -q "status 6" "$OUT/help_on.log"; then
+    echo "key_help_same_flight ok ($n trace lines)"
+else echo "key_help_same_flight FAIL: the flight differs with the help on"; diff "$OUT/help_on.log" "$OUT/help_off.log" | head -4; fail=1; fi
+if ! cmp -s "$OUT/help_on.ppm" "$OUT/help_off.ppm" && cmp -s "$OUT/help_on.ppm" "$OUT/help_mod.ppm"; then
+    echo "key_help_shown ok (on by default and with --mod key_help; nothing with --no-mod key_help)"
+else echo "key_help_shown FAIL: the F12 frame should differ with the mod off"; fail=1; fi
+helpfly --mod cinematic > /dev/null; cp "$OUT/help.ppm" "$OUT/help_cine.ppm"
+if ! cmp -s "$OUT/help_on.ppm" "$OUT/help_cine.ppm"; then echo "key_help_lists_mods ok (shift-F7 with --mod cinematic)"
+else echo "key_help_lists_mods FAIL: the help does not change with --mod cinematic"; fail=1; fi
+[ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_cine.ppm "$KEEP_SHOTS"/
+[ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_on.ppm "$OUT"/help_off.ppm "$KEEP_SHOTS"/
 exit $fail

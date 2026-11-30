@@ -77,6 +77,15 @@
       ]
     },
     {
+      "id": "mod_key_help", "label": "F12 Key Help", "in": "args", "group": "Mods",
+      "help": "F12 in flight shows the keys and buttons over the paused game. Off, F12 does nothing, as in the original.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "key_help"] },
+        { "label": "Off", "args": ["--no-mod", "key_help"] }
+      ]
+    },
+    {
       "id": "mod_cinematic", "label": "Cinematic Fly-By View", "in": "args", "group": "Mods",
       "help": "Shift+F7 in flight: a camera on a landmark ahead (the control tower, a SAM site...) follows the plane as it flies past.",
       "choices": [
