@@ -75,6 +75,15 @@
         { "label": "Game's option", "args": [] },
         { "label": "Full screen", "args": ["--fullscreen"] }
       ]
+    },
+    {
+      "id": "mod_cinematic", "label": "Cinematic Fly-By View", "in": "args", "group": "Mods",
+      "help": "Shift+F7 in flight: a camera on a landmark ahead (the control tower, a SAM site...) follows the plane as it flies past.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "cinematic"] },
+        { "label": "Off", "args": ["--no-mod", "cinematic"] }
+      ]
     }
   ],
   "actions": [

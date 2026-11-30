@@ -1,0 +1,80 @@
+# Mods
+
+Every change to the game that the 1990 original doesn't have is a mod: a separate unit that can be
+switched on and off. With every mod off the game is the original. What the port needs to run on a
+modern PC is not a mod and lives in the core: the platform layer (window, Alt+Enter, sound output,
+input devices), the config folder, launcher support.
+
+Players switch mods in `settings.ini`:
+
+```ini
+[mods]
+cinematic = on
+```
+
+or for one run with `--mod NAME`, `--no-mod NAME` and `--original` (every mod off). `--list-mods`
+lists them with their state and keys.
+
+## The parts
+
+| File | What |
+|---|---|
+| `src/mod.h` | The `mod` struct and the hooks |
+| `src/mod.c` | The list of mods (`k_mods`), on/off from `[mods]` and the command line, `--list-mods`, the `[mods]` section of a new settings file, the hook dispatch |
+| `src/mods/NAME.c` | One mod |
+
+A mod is one file defining one `const mod mod_NAME`, plus one line in `k_mods` in `src/mod.c` (and
+the file in `CMakeLists.txt`). Removing a mod is deleting those.
+
+```c
+const mod mod_cinematic = {
+    .id = "cinematic",                 /* [mods] / --mod name */
+    .name = "Cinematic fly-by view",
+    .about = "Shift+F7: a camera on landmarks ahead follows the plane as it flies past",
+    .kind = MOD_VIEW,
+    .default_on = false,
+    .actions = k_actions, .nactions = 1,
+    .key = key,
+    .view_start = view_start,
+    .view_camera = view_camera,
+};
+```
+
+## Kinds
+
+- `MOD_VIEW`: what you see or hear. It must never change the simulation: a scripted flight ends
+  exactly the same with the mod on (`tests/game/run.sh` checks this for each one).
+- `MOD_INTERFACE`: menus, help, saves and the like. It must not change the simulation either.
+- `MOD_GAMEPLAY`: changes how the game plays. Say how in `about`.
+
+## Hooks
+
+The core calls a hook only for enabled mods, so a mod that is off changes nothing. A mod reaches the
+game only through these:
+
+- `key(g, code)`: an in-flight key code the original's key switch doesn't use. It is called from the
+  switch's `default:` branch, before the flight model sees the code, so a mod can only take codes the
+  original ignores. Return true when the mod took it.
+- `view_start(g)` and `view_camera(g, c, &yaw, &pitch, &roll, &zoom_bias)`: a view of the mod's own.
+  `game_mod_view(g, &mod_NAME)` switches to it (as F1-F10 switch the original's views, with the same
+  resets). `view_camera` runs every frame: it sets the camera position (`c->x/y/z`, raw units), the
+  view angles and the zoom step added to the player's zoom (the original's outside views add 1 or
+  2). Return true on a cut: the core then flushes the renderer's caches and the modern display's
+  interpolation.
+
+New hook points are added when a mod needs them: each is one call in the core, made only for enabled
+mods.
+
+## Keys
+
+A mod's keys are controls actions (`controls_action` in `src/controls.h`). The code is the key code
+the original's in-flight switch would see: a shifted F-key is `scan << 8 | 2` (Shift+F7 = `0x4102`),
+a letter is its character. Pick one the original doesn't use. While the mod is on, the action joins
+the bindings: players can rebind it in `[keyboard]` / `[gamepad]` / `[joystick]`, and the F12 help
+lists it after the original's keys. While the mod is off its key does what it did in the original.
+
+## Tests
+
+Add the mod's cases to the suite that covers what it touches (a view: `tests/game/run.sh`). Test it
+with `--mod NAME`, and test that it does nothing when it is off (the default for every mod but the
+F12 help).

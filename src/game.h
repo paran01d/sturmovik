@@ -30,7 +30,7 @@ enum {
     VIEW_SIDE2 = 0xc,   /* shift-F4 */
     VIEW_FRONT = 0xe,   /* shift-F5 */
     VIEW_REVERSE = 0xf, /* F2 */
-    VIEW_CINEMATIC = 0x10, /* shift-F7: fly-by from landmarks ahead (port addition, cinematic.c) */
+    VIEW_MOD = 0x10,    /* a mod's own view (mod.h view_start / view_camera; port addition) */
 };
 
 /* control devices DS:d956 */
@@ -84,6 +84,7 @@ typedef struct {
     /* (fate DS:e3a3, score_disabled DS:d95a, mission_score DS:e60b... live in g_career) */
     /* --- world --- */
     rworld world;            /* DS:00e2 */
+    const struct mod *view_mod; /* VIEW_MOD: whose view (port addition) */
     robj **objmap;           /* mission object id -> renderer object (NULL if none) */
     int nobjmap;
     int tod;                 /* time of day 0..4 */
@@ -142,5 +143,9 @@ void game_shake_start(game_t *g, int axis, int ticks);
 
 /* HUD messages (hud_message_4s / _n): text shown in the HUD message line for `seconds`. */
 void game_message(const char *text, int seconds);
+
+/* mods (mod.h): switch to mod m's own view (VIEW_MOD) as the original's view keys switch theirs */
+struct mod;
+void game_mod_view(game_t *g, const struct mod *m);
 
 #endif

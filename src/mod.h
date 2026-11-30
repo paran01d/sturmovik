@@ -1,0 +1,64 @@
+/* Mods: every change to the game that the original doesn't have is a mod, a separate unit in
+ * src/mods/ that can be switched on and off. With every mod off the game is the 1990 original;
+ * what the port needs to run on a modern PC (the window, sound output, input devices, the config
+ * folder, launcher support) is not a mod and lives in the core.
+ *
+ * A mod is one file, src/mods/NAME.c, defining one `const mod mod_NAME` (and listed once in
+ * mod.c's k_mods). It reaches the game only through the hooks below; the core calls them only for
+ * enabled mods, so a mod that is off changes nothing. Keys a mod adds are controls actions
+ * (controls.h): while it is on they can be rebound in [keyboard] / [gamepad] / [joystick] and show
+ * in the F12 help; while it is off their keys do what they did in the original (nothing).
+ * docs/mods.md has the details and a walk-through.
+ *
+ * Switched with [mods] NAME = on|off in settings.ini, or for one run with --mod NAME,
+ * --no-mod NAME and --original (all off); --list-mods lists them. */
+#ifndef SU_MOD_H
+#define SU_MOD_H
+#include <stdbool.h>
+#include <stdio.h>
+
+#include "controls.h"
+#include "game.h"
+
+typedef enum {
+    MOD_VIEW,      /* what you see or hear: never changes the simulation (tests check this) */
+    MOD_INTERFACE, /* menus, help, saves and the like: never changes the simulation either */
+    MOD_GAMEPLAY,  /* changes how the game plays */
+} mod_kind;
+
+typedef struct mod {
+    const char *id;     /* the settings / command-line name: "cinematic" */
+    const char *name;   /* "Cinematic fly-by view" */
+    const char *about;  /* one line for --list-mods and the settings file */
+    mod_kind kind;
+    bool default_on;
+    const controls_action *actions; /* keys it adds (may be NULL) */
+    int nactions;
+
+    /* in flight: a key code the original's key switch doesn't use (a mod action's code, say);
+     * return true when the mod took it */
+    bool (*key)(game_t *g, int code);
+    /* a view of the mod's own (game_mod_view starts it): view_start once when it is chosen,
+     * view_camera every frame. view_camera sets the camera position (c->x/y/z), the view angles
+     * and the zoom step added to the player's zoom, and returns true on a cut (the core then
+     * flushes the renderer's caches and the modern display's interpolation) */
+    void (*view_start)(game_t *g);
+    bool (*view_camera)(game_t *g, rcamera *c, int *yaw, int *pitch, int *roll, int *zoom_bias);
+} mod;
+
+/* command line: --mod NAME, --no-mod NAME, --original; true when argv[*i] was one (and its
+ * argument consumed). --list-mods is answered by mods_list. */
+bool mods_arg(int argc, char **argv, int *i);
+/* after settings_init: which mods are on ([mods], then the command line), and their actions
+ * registered with the controls */
+void mods_init(void);
+bool mod_on(const mod *m);
+int mods_count(void);
+const mod *mods_at(int i);
+void mods_list(FILE *f);           /* --list-mods */
+void mods_write_defaults(FILE *f); /* the [mods] section of the settings file's defaults */
+
+/* hooks the core calls */
+bool mods_key(game_t *g, int code);
+
+#endif

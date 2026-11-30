@@ -6,7 +6,7 @@
  * the built-in default, so callers always pass one.
  *
  * Sections: [keyboard] [gamepad] [joystick] (controls.c), [save] (savetext.c),
- * [video] (reserved for the renderer), [sound] (hwsound_win32.c). Headless runs read no file unless --settings is given. */
+ * [video] (reserved for the renderer), [sound] (hwsound_win32.c), [mods] (mod.c). Headless runs read no file unless --settings is given. */
 #ifndef SU_SETTINGS_H
 #define SU_SETTINGS_H
 #include <stdbool.h>
@@ -45,6 +45,8 @@ bool settings_bool(const char *section, const char *key, bool def);
 const char *settings_str(const char *section, const char *key, const char *def);
 /* the commented default file */
 void settings_write_defaults(FILE *f);
+/* more default sections at the end of that file (main.c: the mods' [mods] section), NULL = none */
+extern void (*settings_extra_defaults)(FILE *f);
 /* plat_config_dir()/NAME into buf ($XDG_CONFIG_HOME/sturmovik, ~/.config/sturmovik, %APPDATA%\sturmovik) */
 void settings_config_path(char *buf, size_t n, const char *name);
 void settings_mkdirs(const char *path); /* create the parent directories of path */

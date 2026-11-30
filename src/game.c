@@ -18,8 +18,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "cinematic.h"
 #include "compat.h"
+#include "mod.h"
 
 #include "ai.h"
 #include "ai_ext.h"
@@ -796,10 +796,6 @@ static void set_view_mode(game_t *g, int mode) /* 1068:1593 */
     case VIEW_TO_TARGET: case VIEW_FROM_TARGET: case VIEW_TARGET:
         if (g->target_prev) g->view_mode = mode;
         break;
-    case VIEW_CINEMATIC: /* port addition: F6's idea, from landmarks, cut after each fly-by */
-        g->view_mode = VIEW_CINEMATIC;
-        cine_start(&g->world, g->subject);
-        break;
     default: g->view_mode = mode; break;
     }
     g->cockpit_hud = !g->ejected && g->view_mode == VIEW_COCKPIT;
@@ -846,17 +842,13 @@ static void make_camera(game_t *g)
         yaw = h, pitch = p;
         break;
     }
-    case VIEW_CINEMATIC: { /* port addition: the camera on a landmark ahead, aimed like F6's */
-        int bias;
-        if (cine_update(&g->world, S, c, &bias)) {
+    case VIEW_MOD: { /* port addition: a mod's own view (mod.h) */
+        int bias = 0;
+        if (g->view_mod && g->view_mod->view_camera(g, c, &yaw, &pitch, &roll, &bias)) {
             render_view_switch(&g->world);
             modern_cut();
         }
         g->zoom_bias = g->zoom + bias > 13 ? 13 - g->zoom : bias;
-        int32_t to[3] = {S->x, S->y, S->z}, from[3] = {c->x, c->y, c->z};
-        int16_t h, p;
-        geom_heading_pitch(to, from, &h, &p);
-        yaw = h, pitch = p;
         break;
     }
     case VIEW_OVERHEAD:
@@ -1115,6 +1107,14 @@ static void zoom_out(game_t *g) { if (g->zoom > 6) g->zoom--; }  /* 1068:c17b */
 
 int game_wait_key(game_t *g) { return wait_key(g); }
 void game_set_view(game_t *g, int mode) { set_view_mode(g, mode); }
+
+void game_mod_view(game_t *g, const mod *m)
+{
+    if (!m || !m->view_camera) return;
+    set_view_mode(g, VIEW_MOD); /* the view switch's resets (look, rate, caches) */
+    g->view_mod = m;
+    if (m->view_start) m->view_start(g);
+}
 void game_key_push(int key) { key_queue_push(key); }
 void game_zoom(game_t *g, int dir)
 {
@@ -1274,7 +1274,6 @@ static bool handle_key(game_t *g, int k)
     case 0x4000: set_view_mode(g, VIEW_TRACK); return true;
     case 0x4002: set_view_mode(g, VIEW_ORBIT); return true;
     case 0x4100: set_view_mode(g, VIEW_TO_TARGET); return true;
-    case 0x4102: set_view_mode(g, VIEW_CINEMATIC); return true; /* shift-F7 (port addition) */
     case 0x4200: set_view_mode(g, VIEW_FROM_TARGET); return true;
     case 0x4300: set_view_mode(g, VIEW_OVERHEAD); return true;
     case 0x4302: /* shift-F9: overhead lower */
@@ -1303,6 +1302,7 @@ static bool handle_key(game_t *g, int k)
     case 0x4f00: if (kbd) stick_nudge(g, -0x24, 0x24); return true;
     case 0x5100: if (kbd) stick_nudge(g, 0x24, 0x24); return true;
     default: /* maybe_player_aircraft_set 2e81:0095 -> fm_handle_key */
+        if (mods_key(g, k)) return true; /* port addition: codes the original ignores, to the mods */
         fm_key(&g->fm, k);
         return true;
     }
