@@ -10,12 +10,14 @@ extern const mod mod_key_help;
 extern const mod mod_cinematic;
 extern const mod mod_save_text;
 extern const mod mod_roster_first;
+extern const mod mod_absolute_throttle;
 
 static const mod *const k_mods[] = {
     &mod_key_help,
     &mod_cinematic,
     &mod_save_text,
     &mod_roster_first,
+    &mod_absolute_throttle,
 };
 #define NMODS ((int)(sizeof k_mods / sizeof k_mods[0]))
 

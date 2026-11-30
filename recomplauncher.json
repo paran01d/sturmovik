@@ -111,6 +111,15 @@
         { "label": "On", "args": ["--mod", "roster_first"] },
         { "label": "Off", "args": ["--no-mod", "roster_first"] }
       ]
+    },
+    {
+      "id": "mod_absolute_throttle", "label": "Absolute Throttle", "in": "args", "group": "Mods",
+      "help": "With throttle = absolute in settings.ini, the controller's throttle axis or lever sets the throttle at once. Off, it steps the throttle.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "absolute_throttle"] },
+        { "label": "Off", "args": ["--no-mod", "absolute_throttle"] }
+      ]
     }
   ],
   "actions": [

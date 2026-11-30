@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gamepad input test with an SDL virtual pad (no hardware, no window: SDL dummy video driver),
-# including the remappable controls (tests/pad/padtest.c); then the absolute throttle in the game
+# including the remappable controls (tests/pad/padtest.c); then the absolute throttle mod in the game
 # (tests/pad/lever.sh, needs the game data).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

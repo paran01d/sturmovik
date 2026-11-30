@@ -125,8 +125,12 @@ static void remapped(void)
           f);
     fclose(f);
     settings_init(path, false);
-    remove(path);
+    controls_allow_absolute_throttle(false); /* the absolute_throttle mod off: absolute reads as step */
     controls_init();
+    CHECK(!plat_pad_throttle_absolute(), "absolute throttle without the mod: step");
+    controls_allow_absolute_throttle(true); /* the mod's enable hook */
+    controls_init();
+    remove(path);
     plat_set_pad_menu(false);
     CHECK(key('x', SDL_SCANCODE_UNKNOWN, 0) == ' ', "remap: x = fire");
     CHECK(key(' ', SDL_SCANCODE_UNKNOWN, 0) == 0, "remap: Space no longer fires");

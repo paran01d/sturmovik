@@ -63,6 +63,7 @@ add_executable(sturmovik
     src/mods/key_help.c
     src/mods/save_text.c
     src/mods/roster_first.c
+    src/mods/absolute_throttle.c
     src/hud.c
     src/cockpit.c
     src/collide.c

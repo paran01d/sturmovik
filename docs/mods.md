@@ -58,7 +58,8 @@ game only through these:
 - `enable()`: once, from `mods_init` (after the settings file and the command line are read, before
   the game starts), for each enabled mod. For a mod that sets a flag or installs a callback in the
   core: `save_text` sets `g_career_saved` (career.h, called after every save), `roster_first` sets
-  `g_fe_roster_first` (frontend.h, the original's DS:00da). `controls.c` and
+  `g_fe_roster_first` (frontend.h, the original's DS:00da), `absolute_throttle` calls
+  `controls_allow_absolute_throttle(true)`. `controls.c` and
   `settings.c` never call mod code (the pad test links them alone), so a mod that changes how they
   behave calls a small setter of theirs from here.
 - `key(g, code)`: an in-flight key code the original's key switch doesn't use. It is called from the

@@ -58,6 +58,11 @@ typedef struct {
 void controls_add_actions(const controls_action *a, int n);
 int controls_core_count(void); /* the core's actions come first; the rest are mods' */
 
+/* throttle = absolute in [gamepad] / [joystick] is the absolute_throttle mod's (its enable hook
+ * allows it, before the first controls call); not allowed, it reads as step, with a note */
+void controls_allow_absolute_throttle(bool on);
+bool controls_absolute_throttle(void);
+
 /* (re)read the bindings and axes from the settings (settings_init first) */
 void controls_init(void);
 /* in-flight key: the code for physical key `id` with `mods`; fallback = the code the plain
