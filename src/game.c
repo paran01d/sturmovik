@@ -26,6 +26,7 @@
 #include "career.h"
 #include "cockpit.h"
 #include "collide.h"
+#include "controls.h"
 #include "ealib.h"
 #include "exe.h"
 #include "fixmath.h"
@@ -348,7 +349,7 @@ static int key_queue_pop(void)
 /* Gamepad extras (not in the original): triggers step the throttle like the '6' / '`' keys,
  * a flight stick's throttle lever steps it towards the lever position, and the right stick
  * pans the view like shift-arrows. Steps are rate-limited so they behave like held keys. */
-/* throttle = absolute (settings): when the axis moves to another 5 % mark, send as many '6' /
+/* throttle = absolute (settings, the absolute_throttle mod): when the axis moves to another 5 % mark, send as many '6' /
  * '`' presses as take the throttle there, so fm_key sets it exactly as the keys would (the
  * same clamps and steps; the keys still work while the axis rests) */
 static void throttle_absolute(game_t *g, int pct)
@@ -421,8 +422,8 @@ static void poll_input(game_t *g)
                     geom_heading_pitch(to, pos, &h, &p);
                     weapons_launch((uint16_t)def, (uint16_t)id, 0, pos, h, p, 1);
                 }
-            } else if (e->key == -5) {
-                throttle_absolute(g, atoi(e->arg));
+            } else if (e->key == -5) { /* the absolute_throttle mod's axis: nothing while it is off */
+                if (controls_absolute_throttle()) throttle_absolute(g, atoi(e->arg));
             } else if (e->key == -3) {
                 int dx = 0, dz = 0, h = 0;
                 sscanf(e->arg, "%d %d %d", &dx, &dz, &h);

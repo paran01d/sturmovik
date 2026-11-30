@@ -87,6 +87,10 @@ static int g_nact;
 static const controls_action *g_extra[32];
 static int g_nextra;
 
+static bool g_absolute_ok; /* throttle = absolute allowed (the absolute_throttle mod) */
+void controls_allow_absolute_throttle(bool on) { g_absolute_ok = on; }
+bool controls_absolute_throttle(void) { return g_absolute_ok; }
+
 void controls_add_actions(const controls_action *a, int n)
 {
     for (int i = 0; i < n && g_nextra < 32; i++) g_extra[g_nextra++] = &a[i];
@@ -282,6 +286,10 @@ static void read_axes(controls_axes *ax, const char *sec, bool pad)
     ax->throttle = !strcasecmp(s, "absolute") ? THR_ABSOLUTE : !strcasecmp(s, "off") ? THR_OFF : THR_STEP;
     if (strcasecmp(s, "absolute") && strcasecmp(s, "off") && strcasecmp(s, "step"))
         fprintf(stderr, "settings: [%s] throttle: unknown mode '%s' (step, absolute or off)\n", sec, s);
+    if (ax->throttle == THR_ABSOLUTE && !g_absolute_ok) { /* the absolute_throttle mod is off */
+        ax->throttle = THR_STEP;
+        fprintf(stderr, "settings: [%s] throttle = absolute needs the absolute_throttle mod ([mods] absolute_throttle = on); using step\n", sec);
+    }
     ax->throttle_invert = settings_bool(sec, "throttle_invert", false);
     ax->step_ms = settings_int(sec, "throttle_step_ms", 100);
 }
@@ -460,7 +468,8 @@ void controls_write_defaults(FILE *f)
             "look_deadzone = 8000\n"
             "; throttle: step = held triggers step it like the 6 and ` keys (RT up, LT down);\n"
             ";   absolute = throttle_axis sets it (0..100 %% in the 5 %% steps the keys make), applied when\n"
-            ";   the axis moves, so the keys still work; off = no throttle on the pad.\n"
+            ";   the axis moves, so the keys still work (needs the absolute_throttle mod, [mods]; without\n"
+            ";   it absolute means step); off = no throttle on the pad.\n"
             ";   throttle_axis for absolute: rt (released 0 %%), lt, triggers (RT-LT: both released = 50 %%),\n"
             ";   or a stick axis (pushed forward = 100 %%); throttle_invert flips it.\n"
             "throttle = step\n"
@@ -482,7 +491,8 @@ void controls_write_defaults(FILE *f)
             "curve = 1.0\n"
             "sensitivity = 1.0\n"
             "; throttle lever: step = the throttle steps 5 %% at a time towards the lever; absolute = the\n"
-            "; lever sets it at once (in the keys' 5 %% steps, when the lever moves); off = no lever.\n"
+            "; lever sets it at once (in the keys' 5 %% steps, when the lever moves; needs the\n"
+            "; absolute_throttle mod, [mods]); off = no lever.\n"
             "; throttle_axis: auto (axis 2, or 3 with 4+ axes, i.e. after a twist rudder) or a number;\n"
             "; lever forward = 100 %% unless throttle_invert.\n"
             "throttle = step\n"

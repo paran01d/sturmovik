@@ -17,13 +17,16 @@ keys() { for ((i = 0; i < $3; i++)); do echo "$1 key $2"; done; }
 printf '0 lever 100\n100 lever 40\n200 lever 73\n300 lever 77\n310 lever 78\n320 lever 79\n400 lever 0\n450 end\n' > "$OUT/lever.txt"
 { keys 0 6 20; keys 100 '`' 12; keys 200 6 7; keys 320 6 1; keys 400 '`' 16; echo "450 end"; } > "$OUT/keys.txt"
 
-fly() {
+fly() { # flight [args]
     rm -f "$OUT/t.cfg"
     SU_GAME_TRACE=1 "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/t.cfg" --picks "$P" \
-        --keys "$K9" --flight "$1" --shot "$OUT/end.ppm" 2>&1 | grep -E "^trace:|mission over"
+        --keys "$K9" --flight "$1" --shot "$OUT/end.ppm" "${@:2}" 2>&1 | grep -E "^trace:|mission over"
 }
-fly "$OUT/lever.txt" > "$OUT/lever.log"
-fly "$OUT/keys.txt" > "$OUT/keys.log"
+fly "$OUT/lever.txt" --mod absolute_throttle > "$OUT/lever.log"
+fly "$OUT/keys.txt" --mod absolute_throttle > "$OUT/keys.log"
+printf '450 end\n' > "$OUT/none.txt"
+fly "$OUT/lever.txt" > "$OUT/lever_off.log"
+fly "$OUT/none.txt" > "$OUT/none.log"
 fail=0
 thr() { grep "^trace: f $1 " "$OUT/lever.log" | sed 's/.* thr \([0-9-]*\).*/\1/'; }
 for want in "75 100" "175 40" "275 75" "300 75" "350 80" "425 0"; do
@@ -36,5 +39,11 @@ if [ "$n" -gt 10 ] && cmp -s "$OUT/lever.log" "$OUT/keys.log"; then
     echo "ok   lever flight = key flight ($n trace lines)"
 else
     echo "FAIL: lever flight differs from the key flight"; diff "$OUT/lever.log" "$OUT/keys.log" | head -5; fail=1
+fi
+n=$(wc -l < "$OUT/none.log")
+if [ "$n" -gt 10 ] && cmp -s "$OUT/lever_off.log" "$OUT/none.log"; then
+    echo "ok   without the absolute_throttle mod the lever does nothing"
+else
+    echo "FAIL: the lever acts with the absolute_throttle mod off"; diff "$OUT/lever_off.log" "$OUT/none.log" | head -5; fail=1
 fi
 exit $fail
