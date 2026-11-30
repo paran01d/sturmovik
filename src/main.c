@@ -157,7 +157,6 @@ int main(int argc, char **argv)
         mods_list(stdout);
         return 0;
     }
-    save_text_install(); /* [save] text_copy */
     static char data_next_to_exe[1024];
     if (!data_given && ea_open(data) != 0) { /* no --data and no ./su25: try su25/ next to the program */
         const char *base = plat_base_path();

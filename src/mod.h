@@ -34,6 +34,14 @@ typedef struct mod {
     bool default_on;
     const controls_action *actions; /* keys it adds (may be NULL) */
     int nactions;
+    /* an older settings key that switched this addition on before it was a mod (section, key;
+     * NULL = none): true there turns the mod on when [mods] doesn't name it, with a note on
+     * stderr pointing at [mods] */
+    const char *old_section, *old_key;
+
+    /* once, from mods_init (after the settings and the command line), for an enabled mod: set a
+     * flag or install a callback in the core */
+    void (*enable)(void);
 
     /* in flight: a key code the original's key switch doesn't use (a mod action's code, say);
      * return true when the mod took it */

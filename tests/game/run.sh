@@ -10,6 +10,7 @@
 # the flight ends as without it and the first landmark is the tower. The key_help mod (F12, on
 # by default): the help shows over the frame, any key closes it, and the flight (its trace,
 # line for line) is the same with --no-mod key_help, where F12 does nothing (the original).
+# Every view / interface mod: the take-off's trace is the same with it on and off.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${BIN:-$ROOT/build/cmake/sturmovik}"
@@ -68,6 +69,23 @@ else echo "key_help_shown FAIL: the F12 frame should differ with the mod off"; f
 helpfly --mod cinematic > /dev/null; cp "$OUT/help.ppm" "$OUT/help_cine.ppm"
 if ! cmp -s "$OUT/help_on.ppm" "$OUT/help_cine.ppm"; then echo "key_help_lists_mods ok (shift-F7 with --mod cinematic)"
 else echo "key_help_lists_mods FAIL: the help does not change with --mod cinematic"; fail=1; fi
+# view and interface mods never change the simulation: the take-off flight's trace is the same
+# with the mod on and off (cinematic and key_help are checked above with their keys)
+printf '0 key 5\n430 stick 0 70\n470 stick 0 0\n650 key g\n800 key CtrlQ\n' > "$OUT/same.txt"
+same_flight() { # mod [extra args]
+    local m="$1"; shift
+    for s in on off; do
+        rm -f "$OUT/t.cfg"
+        local a="--mod"; [ $s = off ] && a="--no-mod"
+        SU_GAME_TRACE=1 timeout -s KILL 60 "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/t.cfg" \
+            --picks "$P" --keys "$K9" --flight "$OUT/same.txt" --shot "$OUT/same.ppm" $a "$m" "$@" 2>&1 |
+            grep -E "^trace:|mission over" > "$OUT/same_$s.log"
+    done
+    if [ "$(grep -c '^trace:' "$OUT/same_on.log")" -gt 10 ] && grep -q "status 6" "$OUT/same_on.log" &&
+       cmp -s "$OUT/same_on.log" "$OUT/same_off.log"; then echo "${m}_same_flight ok"
+    else echo "${m}_same_flight FAIL: the flight differs with the mod on"; fail=1; fi
+}
+same_flight save_text
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_cine.ppm "$KEEP_SHOTS"/
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_on.ppm "$OUT"/help_off.ppm "$KEEP_SHOTS"/
 exit $fail

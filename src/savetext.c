@@ -182,20 +182,6 @@ bool save_text_read(const char *text, uint8_t b[CFG_SIZE], char *err, size_t err
     return true;
 }
 
-/* g_career_saved hook: [save] text_copy = true writes su25.cfg.txt next to su25.cfg */
-static void text_copy(const uint8_t *bin, const char *path)
-{
-    if (!settings_bool("save", "text_copy", false)) return;
-    char p[1040];
-    snprintf(p, sizeof p, "%s.txt", path);
-    FILE *t = fopen(p, "wb");
-    if (!t) return;
-    save_text_write(bin, t);
-    fclose(t);
-}
-
-void save_text_install(void) { g_career_saved = text_copy; }
-
 /* ---- command line ---------------------------------------------------------------------- */
 
 int save_export(const char *cfg, const char *txt)

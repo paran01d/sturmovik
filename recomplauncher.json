@@ -93,6 +93,15 @@
         { "label": "On", "args": ["--mod", "cinematic"] },
         { "label": "Off", "args": ["--no-mod", "cinematic"] }
       ]
+    },
+    {
+      "id": "mod_save_text", "label": "Readable Save Copy", "in": "args", "group": "Mods",
+      "help": "Every save also writes su25.cfg.txt, your pilots as text you can read, next to su25.cfg.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "save_text"] },
+        { "label": "Off", "args": ["--no-mod", "save_text"] }
+      ]
     }
   ],
   "actions": [

@@ -8,10 +8,12 @@
 /* ---- the mods: one line each (the mod itself is src/mods/NAME.c) ------------------------ */
 extern const mod mod_key_help;
 extern const mod mod_cinematic;
+extern const mod mod_save_text;
 
 static const mod *const k_mods[] = {
     &mod_key_help,
     &mod_cinematic,
+    &mod_save_text,
 };
 #define NMODS ((int)(sizeof k_mods / sizeof k_mods[0]))
 
@@ -56,13 +58,22 @@ void mods_init(void)
     if (!g_cli_seen) memset(g_cli, -1, sizeof g_cli), g_cli_seen = true;
     for (int i = 0; i < NMODS; i++) {
         const mod *m = k_mods[i];
-        g_on[i] = g_cli[i] >= 0 ? g_cli[i] == 1 : !g_original && settings_bool("mods", m->id, m->default_on);
+        bool on = m->default_on, old = false;
+        if (settings_str("mods", m->id, NULL)) on = settings_bool("mods", m->id, m->default_on);
+        else if (m->old_key && settings_str(m->old_section, m->old_key, NULL)) /* before it was a mod */
+            on = old = settings_bool(m->old_section, m->old_key, false);
+        g_on[i] = g_cli[i] >= 0 ? g_cli[i] == 1 : !g_original && on;
+        if (old && g_on[i])
+            fprintf(stderr, "settings: [%s] %s = true is now the %s mod: switched on (use [mods] %s = on)\n",
+                    m->old_section, m->old_key, m->id, m->id);
     }
     const char *k; /* typos in [mods] */
     for (int i = 0; (k = ini_key_at(settings(), "mods", i)); i++)
         if (find(k) < 0) fprintf(stderr, "settings: [mods] unknown mod '%s' (--list-mods lists them)\n", k);
     for (int i = 0; i < NMODS; i++)
         if (g_on[i] && k_mods[i]->nactions) controls_add_actions(k_mods[i]->actions, k_mods[i]->nactions);
+    for (int i = 0; i < NMODS; i++)
+        if (g_on[i] && k_mods[i]->enable) k_mods[i]->enable();
 }
 
 bool mod_on(const mod *m)

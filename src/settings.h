@@ -5,8 +5,9 @@
  * Section and key names are case-insensitive; values are trimmed. A missing file or key means
  * the built-in default, so callers always pass one.
  *
- * Sections: [keyboard] [gamepad] [joystick] (controls.c), [save] (savetext.c),
- * [video] (reserved for the renderer), [sound] (hwsound_win32.c), [mods] (mod.c). Headless runs read no file unless --settings is given. */
+ * Sections: [keyboard] [gamepad] [joystick] (controls.c),
+ * [video] (reserved for the renderer), [sound] (hwsound_win32.c), [mods] (mod.c; an old
+ * [save] text_copy = true switches the save_text mod on). Headless runs read no file unless --settings is given. */
 #ifndef SU_SETTINGS_H
 #define SU_SETTINGS_H
 #include <stdbool.h>
