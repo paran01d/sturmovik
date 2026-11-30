@@ -31,6 +31,7 @@ static const help_line k_keys[] = {
     {"F1 F2 F3", "cockpit, reverse, map", {"view_cockpit", "view_reverse", "map"}},
     {"F4 F5 F6", "side, chase, track (+shift)", {"view_side", "view_chase", "view_track", "view_side2", "view_front", "view_orbit"}},
     {"F7 F8", "player/target views", {"view_to_target", "view_from_target"}},
+    {"sh-F7", "cinematic fly-by", {"view_cinematic"}},
     {"F9 F10", "overhead, target cockpit", {"view_overhead", "view_target"}},
     {"+  -", "zoom", {"zoom_in", "zoom_out"}},
     {"^Arrows", "look around", {"look_up", "look_down", "look_left", "look_right"}},

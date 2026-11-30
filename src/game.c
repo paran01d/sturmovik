@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cinematic.h"
 #include "compat.h"
 
 #include "ai.h"
@@ -259,7 +260,7 @@ static const struct {
     {"End", 0x4f00}, {"PgUp", 0x4900}, {"PgDn", 0x5100}, {"Kp5", 0x4c00}, {"KpMinus", 0x4a00},
     {"KpPlus", 0x4e00}, {"F1", 0x3b00}, {"F2", 0x3c00}, {"F3", 0x3d00}, {"F4", 0x3e00},
     {"F5", 0x3f00}, {"F6", 0x4000}, {"F7", 0x4100}, {"F8", 0x4200}, {"F9", 0x4300},
-    {"F10", 0x4400}, {"F12", 0x8600}, {"sF4", 0x3e02}, {"sF5", 0x3f02}, {"sF6", 0x4002}, {"sF9", 0x4302},
+    {"F10", 0x4400}, {"F12", 0x8600}, {"sF4", 0x3e02}, {"sF5", 0x3f02}, {"sF6", 0x4002}, {"sF7", 0x4102}, {"sF9", 0x4302},
     {"CtrlC", 0x03}, {"CtrlP", 0x10}, {"CtrlQ", 0x11}, {"CtrlR", 0x12}, {"Comma", ','},
 };
 
@@ -795,6 +796,10 @@ static void set_view_mode(game_t *g, int mode) /* 1068:1593 */
     case VIEW_TO_TARGET: case VIEW_FROM_TARGET: case VIEW_TARGET:
         if (g->target_prev) g->view_mode = mode;
         break;
+    case VIEW_CINEMATIC: /* port addition: F6's idea, from landmarks, cut after each fly-by */
+        g->view_mode = VIEW_CINEMATIC;
+        cine_start(&g->world, g->subject);
+        break;
     default: g->view_mode = mode; break;
     }
     g->cockpit_hud = !g->ejected && g->view_mode == VIEW_COCKPIT;
@@ -835,6 +840,19 @@ static void make_camera(game_t *g)
         break;
     case VIEW_TRACK: { /* 1068:0c63: maybe_bearing_pitch_to_obj 1ec0:5854 -> 7b6b from the fixed camera */
         g->zoom_bias = 2;
+        int32_t to[3] = {S->x, S->y, S->z}, from[3] = {c->x, c->y, c->z};
+        int16_t h, p;
+        geom_heading_pitch(to, from, &h, &p);
+        yaw = h, pitch = p;
+        break;
+    }
+    case VIEW_CINEMATIC: { /* port addition: the camera on a landmark ahead, aimed like F6's */
+        int bias;
+        if (cine_update(&g->world, S, c, &bias)) {
+            render_view_switch(&g->world);
+            modern_cut();
+        }
+        g->zoom_bias = g->zoom + bias > 13 ? 13 - g->zoom : bias;
         int32_t to[3] = {S->x, S->y, S->z}, from[3] = {c->x, c->y, c->z};
         int16_t h, p;
         geom_heading_pitch(to, from, &h, &p);
@@ -1256,6 +1274,7 @@ static bool handle_key(game_t *g, int k)
     case 0x4000: set_view_mode(g, VIEW_TRACK); return true;
     case 0x4002: set_view_mode(g, VIEW_ORBIT); return true;
     case 0x4100: set_view_mode(g, VIEW_TO_TARGET); return true;
+    case 0x4102: set_view_mode(g, VIEW_CINEMATIC); return true; /* shift-F7 (port addition) */
     case 0x4200: set_view_mode(g, VIEW_FROM_TARGET); return true;
     case 0x4300: set_view_mode(g, VIEW_OVERHEAD); return true;
     case 0x4302: /* shift-F9: overhead lower */

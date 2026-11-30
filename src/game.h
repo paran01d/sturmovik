@@ -30,6 +30,7 @@ enum {
     VIEW_SIDE2 = 0xc,   /* shift-F4 */
     VIEW_FRONT = 0xe,   /* shift-F5 */
     VIEW_REVERSE = 0xf, /* F2 */
+    VIEW_CINEMATIC = 0x10, /* shift-F7: fly-by from landmarks ahead (port addition, cinematic.c) */
 };
 
 /* control devices DS:d956 */

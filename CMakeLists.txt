@@ -58,6 +58,7 @@ add_executable(sturmovik
     src/weapons.c
     src/damage.c
     src/game.c
+    src/cinematic.c
     src/help.c
     src/hud.c
     src/cockpit.c

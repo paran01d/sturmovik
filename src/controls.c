@@ -67,6 +67,7 @@ static const action_def k_actions[] = {
     {"view_track", 0x4000, {0}, "F6", "", "", "tracking view"},
     {"view_orbit", 0x4002, {0}, "Shift+F6", "", "", "orbit view"},
     {"view_to_target", 0x4100, {0}, "F7", "", "", "player to target view"},
+    {"view_cinematic", 0x4102, {0}, "Shift+F7", "", "", "cinematic fly-by view (port addition)"},
     {"view_from_target", 0x4200, {0}, "F8", "", "", "target to player view"},
     {"view_overhead", 0x4300, {0}, "F9", "", "", "overhead view"},
     {"view_overhead_lower", 0x4302, {0}, "Shift+F9", "", "", "overhead view, lower"},
