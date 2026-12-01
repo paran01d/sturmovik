@@ -96,8 +96,15 @@ game only through these:
   year, &raw)` with the overlay's text codes and raw score, and `career` (false: as above).
   `g_mission_code_hook`, set like the file hook.
 
+- `frame_draw(g)`: every frame in flight, after the HUD and the cockpit (`draw_frame` in
+  `game.c`): draw over the 3D view's 2D layer. Only draw; in the cockpit, stay above row 131 (the
+  panel below is drawn incrementally).
+- `hold_fire(launcher)`: an AI brain is about to fire (`ai_ext_launch`); true holds the shot (the
+  AI goes on as if it had fired).
+
 `custom_missions` (src/mods/custom_missions.c, the format in src/mods/cmission.c and
-`docs/formats/custom-missions.md`) uses the last three.
+`docs/formats/custom-missions.md`) uses the menu and mission hooks, and in explore mode
+(`--explore`) `key`, `frame_draw` and `hold_fire`.
 
 New hook points are added when a mod needs them: each is one call in the core, made only for enabled
 mods.

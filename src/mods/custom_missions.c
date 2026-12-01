@@ -19,8 +19,10 @@
 
 #include "cmission.h"
 #include "compat.h"
+#include "fm.h"
 #include "gfx.h"
 #include "input.h"
+#include "json.h"
 #include "mod.h"
 #include "platform.h"
 #include "text.h"
@@ -41,6 +43,7 @@ typedef struct {
 static entry *g_list;
 static int g_nlist;
 static cmission *g_cur;   /* the mission being flown */
+static bool g_explore;    /* --explore: free flight over its map */
 
 void custom_missions_add_dir(const char *dir)
 {
@@ -195,7 +198,7 @@ static bool mission_file(const char *name, uint8_t **data, size_t *len)
 {
     if (!is_ours(name)) return false;
     cm_engine_base(g_mis.nobj);
-    *data = cm_compile(g_cur, len);
+    *data = cm_compile(g_cur, g_explore, len);
     if (getenv("SU_MISSION_STREAM")) { /* test aid: the .S stream made from the file */
         FILE *f = fopen(getenv("SU_MISSION_STREAM"), "wb");
         if (f) fwrite(*data, 1, *len, f), fclose(f);
@@ -215,10 +218,126 @@ bool custom_missions_start(const char *path)
         fprintf(stderr, "%s: %s\n", path, err);
         return false;
     }
-    fe_mission pick = {{0}, {0}, g_cur->year, false};
+    fe_mission pick = {{0}, {0}, g_cur->year, false, false};
     snprintf(pick.file, sizeof pick.file, PREFIX "x");
     snprintf(pick.title, sizeof pick.title, "%s", g_cur->menu);
     frontend_start_mission(&pick);
+    return true;
+}
+
+/* ---- explore mode: free flight over a mission's map or a year's world ----
+ * The stream carries FREE.S's flag (0x8a: no score, hits do the player no harm), the AI's shots
+ * are held (hold_fire), the position shows at the bottom of the 3D view (frame_draw), and M drops
+ * a marker into <config>/explore-markers.json for the editor. Never touches the career (flown
+ * outside it, with nothing saved). */
+
+enum { KEY_MARKER = 'm' };
+static const controls_action k_actions[] = {
+    {"explore_marker", KEY_MARKER, {'M'}, "M", "", "", "explore mode: drop a marker"},
+};
+
+bool custom_missions_explore(const char *arg)
+{
+    if (!g_cur) g_cur = malloc(sizeof *g_cur);
+    if (!g_cur) return false;
+    int year = atoi(arg);
+    if (year >= 1991 && year <= 1993 && strlen(arg) == 4) {
+        cm_blank(g_cur, year - 1991);
+    } else {
+        char err[256];
+        if (!load_checked(arg, g_cur, err, sizeof err)) {
+            fprintf(stderr, "%s: %s\n", arg, err);
+            return false;
+        }
+    }
+    g_explore = true;
+    fe_mission pick = {{0}, {0}, g_cur->year, false, true};
+    snprintf(pick.file, sizeof pick.file, PREFIX "e");
+    snprintf(pick.title, sizeof pick.title, "%s", g_cur->menu);
+    frontend_start_mission(&pick);
+    return true;
+}
+
+static int compass(int heading) { return (360 - ((uint16_t)heading >> 3)) % 360; } /* hud.c compass_tape */
+
+static void frame_draw(game_t *g)
+{
+    if (!g_explore) return;
+    char t[96];
+    snprintf(t, sizeof t, "EXPLORE  X %ld  Z %ld  ALT %ld  HDG %03d   M: MARKER", (long)(fm_x(&g->fm) >> 8),
+             (long)(fm_z(&g->fm) >> 8), (long)(fm_y(&g->fm) >> 8), compass(fm_heading(&g->fm)));
+    int w = (int)strlen(t) * 4 + 4, x = (SCREEN_W - w) / 2;
+    /* the bottom of the 3D view: above the cockpit's panel (rows 131 on are drawn incrementally
+     * and must not be touched), else of the screen */
+    int y = g->draw_cockpit || g->cockpit_hud ? 131 - 10 : SCREEN_H - 9;
+    gfx_reset_clip();
+    gfx_fill_rect(x, y, w, 8, 0, PATTERN_SOLID);
+    uint8_t fg = g_text_fg;
+    g_text_fg = 15;
+    gfx_text4x6(x + 2, y + 1, t);
+    g_text_fg = fg;
+}
+
+static bool hold_fire(uint16_t launcher)
+{
+    (void)launcher;
+    return g_explore;
+}
+
+/* M: {name, year, x, z, alt, heading (an object's, degrees), course (the compass)} appended to
+ * the markers file (read, then written again with the new one) */
+static bool key(game_t *g, int code)
+{
+    if (!g_explore || (code != KEY_MARKER && code != 'M')) return false;
+    char path[1024];
+    plat_config_path(path, sizeof path, "explore-markers.json");
+    jval *old = NULL;
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        static char buf[1 << 20];
+        size_t n = fread(buf, 1, sizeof buf, f);
+        fclose(f);
+        char err[100];
+        old = json_parse(buf, n, err, sizeof err);
+    }
+    const jval *list = json_get(old, "markers");
+    int n = list && list->type == JSON_ARRAY ? list->count : 0;
+    plat_mkdirs(path);
+    f = fopen(path, "wb"); /* (the old markers are in memory: written again first) */
+    if (!f) {
+        json_free(old);
+        game_message("CANNOT WRITE THE MARKERS FILE", 4);
+        return true;
+    }
+    fprintf(f, "{\n  \"format\": 1,\n  \"markers\": [\n");
+    for (int i = 0; i < n; i++) { /* the earlier ones, as they were */
+        const jval *k = &list->items[i];
+        const jval *nm = json_get(k, "name");
+        fprintf(f, "    {\"name\": \"");
+        for (const char *p = nm && nm->type == JSON_STRING ? nm->s : "?"; *p; p++)
+            fprintf(f, *p == '"' || *p == '\\' ? "\\%c" : (unsigned char)*p < 0x20 ? "?" : "%c", *p);
+        fprintf(f, "\"");
+        static const char *const keys[] = {"year", "x", "z", "alt", "heading", "course"};
+        for (int j = 0; j < 6; j++) {
+            const jval *v = json_get(k, keys[j]);
+            if (v && v->type == JSON_NUMBER) fprintf(f, ", \"%s\": %ld", keys[j], (long)v->n);
+        }
+        fprintf(f, "},\n");
+    }
+    int h = fm_heading(&g->fm);
+    long x = (long)(fm_x(&g->fm) >> 8), z = (long)(fm_z(&g->fm) >> 8), alt = (long)(fm_y(&g->fm) >> 8);
+    fprintf(f, "    {\"name\": \"MARK %d\", \"year\": %d, \"x\": %ld, \"z\": %ld, \"alt\": %ld, \"heading\": %d, \"course\": %d}\n  ]\n}\n",
+            n + 1, 1991 + g_mis.year, x, z, alt, ((uint16_t)h >> 3) % 360, compass(h));
+    bool ok = fclose(f) == 0;
+    json_free(old);
+    if (!ok) {
+        game_message("CANNOT WRITE THE MARKERS FILE", 4);
+        return true;
+    }
+    char msg[48];
+    snprintf(msg, sizeof msg, "MARK %d DROPPED", n + 1);
+    game_message(msg, 3);
+    fprintf(stderr, "explore: %s at %ld,%ld alt %ld course %d -> %s\n", msg, x, z, alt, compass(h), path);
     return true;
 }
 
@@ -245,6 +364,11 @@ const mod mod_custom_missions = {
              "flown outside the career",
     .kind = MOD_INTERFACE,
     .default_on = false,
+    .actions = k_actions,
+    .nactions = 1,
+    .key = key,
+    .frame_draw = frame_draw,
+    .hold_fire = hold_fire,
     .menu_entry = menu_entry,
     .menu_open = menu_open,
     .mission_file = mission_file,

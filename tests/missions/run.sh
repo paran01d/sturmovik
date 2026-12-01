@@ -10,6 +10,7 @@
 #   - no career change: the roster file is the same byte for byte after a custom mission (and the
 #     same flight in an original mission does change it)
 #   - the front end: Custom missions from the mission list, back to its page after the debrief
+#   - explore mode: the AI holds its fire, hits do no harm, M writes markers, the career untouched
 # Frames go to $MTEST_DIR (default build/mtest).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -152,6 +153,42 @@ r=$(SU_MISSION_TRACE=1 run --cfg "$OUT/t.cfg" --custom-mission "$HERE/pickup.jso
 if grep -q "destroyed objects\[1\] agent" <<<"$r" && grep -q "outcome failure" <<<"$r"; then ok pickup_pilot_lost
 else bad pickup_pilot_lost "$(grep -E 'custom: [0-9]|outcome' <<<"$r" | tr '\n' ' ')"; fi
 
+# ---- explore mode (--explore FILE|YEAR) ---------------------------------------------------------
+# guns and a SAM ahead of the runway (tests/missions/hostile.json): a take-off over them
+printf '0 key 5\n430 stick 0 70\n470 stick 0 0\n650 key g\n2500 end\n' > "$OUT/over.txt"
+cp "$ROOT/tests/frontend/ranked.cfg" "$OUT/x.cfg"
+before=$(cksum < "$OUT/x.cfg")
+r=$(SU_WPN_TRACE=1 run --cfg "$OUT/x.cfg" --custom-mission "$HERE/hostile.json" --keys "Enter,Enter,Enter" --flight "$OUT/over.txt" --shot "$OUT/h1.ppm")
+nc=$(grep -c "launch def .* from 14" <<<"$r")
+r=$(SU_WPN_TRACE=1 run --cfg "$OUT/x.cfg" --explore "$HERE/hostile.json" --flight "$OUT/over.txt" --shot "$OUT/h2.ppm")
+ne=$(grep -c "launch def" <<<"$r")
+if [ "$nc" -gt 3 ] && [ "$ne" = 0 ] && grep -q "mission over.*dead 0" <<<"$r"; then ok explore_hold_fire "$nc enemy shots as a mission, none exploring"
+else bad explore_hold_fire "$nc shots as a mission, $ne exploring"; fi
+# the S-60 (object 1448) fires 20 AA-8s at the parked player (the "launch" aid): hits harm the
+# player in the mission, not exploring
+awk 'BEGIN { for (i = 0; i < 20; i++) printf "%d launch 1448 1302\n", 20 + 40 * i; print "900 end" }' > "$OUT/hits.txt"
+r=$(SU_WPN_TRACE=1 run --cfg "$OUT/x.cfg" --custom-mission "$HERE/hostile.json" --keys "Enter,Enter,Enter" --flight "$OUT/hits.txt" --shot "$OUT/h3.ppm")
+hc=$(grep -c "player hit" <<<"$r")
+r=$(SU_WPN_TRACE=1 run --cfg "$OUT/x.cfg" --explore "$HERE/hostile.json" --flight "$OUT/hits.txt" --shot "$OUT/h4.ppm")
+he=$(grep -c "player hit" <<<"$r"); de=$(grep -c "detonate def 1302" <<<"$r")
+if [ "$hc" -gt 5 ] && [ "$he" = 0 ] && [ "$de" -gt 5 ] && grep -q "mission over.*dead 0" <<<"$r"; then
+    ok explore_no_damage "$hc hits harm the player in the mission; exploring $de detonations, no harm"
+else bad explore_no_damage "$hc hits in the mission; exploring: $he hits, $de detonations"; fi
+# markers: M twice (and the overlay), the year's world; the file has both, the career file is the same
+rm -f "$OUT/xdg/sturmovik/explore-markers.json"
+printf '0 key 5\n200 key m\n300 stick 0 70\n340 stick 0 0\n500 key m\n520 shot %s\n530 key F5\n560 shot %s\n600 end\n' \
+    "$OUT/explore_cockpit.ppm" "$OUT/explore_chase.ppm" > "$OUT/marks.txt"
+r=$(run --cfg "$OUT/x.cfg" --explore 1992 --flight "$OUT/marks.txt" --shot "$OUT/h5.ppm")
+mf="$OUT/xdg/sturmovik/explore-markers.json"
+if [ -f "$mf" ] && [ "$(grep -c '"name": "MARK' "$mf")" = 2 ] && grep -q '"year": 1992' "$mf" &&
+   { [ $have_node = 0 ] || node -e 'const m=require(process.argv[1]); if (m.format !== 1 || m.markers.length !== 2 || m.markers[1].z <= m.markers[0].z) process.exit(1)' "$mf"; }; then
+    ok explore_markers "$(grep -c MARK "$mf") markers in explore-markers.json"
+else bad explore_markers "$(cat "$mf" 2>/dev/null) / $(grep explore: <<<"$r")"; fi
+if [ "$before" = "$(cksum < "$OUT/x.cfg")" ]; then ok explore_no_career "the roster file is the same after five runs"
+else bad explore_no_career "the roster file changed"; fi
+r=$(run --explore 1990 2>&1)
+if [ $? != 0 ] && grep -q "cannot open the file" <<<"$r"; then ok explore_bad_arg; else bad explore_bad_arg "$r"; fi
+
 # ---- no career change -------------------------------------------------------------------------
 cp "$ROOT/tests/frontend/ranked.cfg" "$OUT/career.cfg"
 before=$(cksum < "$OUT/career.cfg")
@@ -179,5 +216,6 @@ if grep -q "mission 'Destroy Supply Trucks near Spremberg' (\*CM1" <<<"$r" && gr
     ok frontend_chain "list -> Custom missions -> briefing -> flight -> debrief -> the page again; roster unchanged"
 else bad frontend_chain "$(grep -E 'frontend:|outcome' <<<"$r" | tr '\n' ' ')"; fi
 
-[ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/list_on.ppm "$OUT"/page.ppm "$OUT"/photo_hud.ppm "$OUT"/debrief_success.ppm "$KEEP_SHOTS"/
+[ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/list_on.ppm "$OUT"/page.ppm "$OUT"/photo_hud.ppm "$OUT"/debrief_success.ppm \
+    "$OUT"/explore_cockpit.ppm "$OUT"/explore_chase.ppm "$KEEP_SHOTS"/
 exit $fail

@@ -4,12 +4,14 @@
 #include "cockpit.h"
 #include "exe.h"
 #include "game.h"
+#include "mod.h"
 #include "sound.h"
 #include "weapons.h"
 
 bool ai_ext_launch(uint16_t def, uint16_t launcher, uint16_t target, const int32_t pos[3], int32_t speed,
                    int16_t heading, int16_t pitch)
 {
+    if (mods_hold_fire(launcher)) return false; /* port addition: a mod's hold-fire (explore mode) */
     return weapons_launch(def, launcher, speed, pos, heading, pitch, target);
 }
 void ai_ext_threat_lock(uint16_t def, int delta) { weapons_threat_lock(def, delta); }

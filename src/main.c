@@ -84,6 +84,8 @@ static void usage(void)
             "  custom missions (the custom_missions mod; docs/formats/custom-missions.md; each switches it on):\n"
             "           --custom-mission FILE.json  fly it, from the briefing (outside the career)\n"
             "           --missions-dir DIR  mission files there too (besides " CFG_DIR "missions)\n"
+            "           --explore FILE.json|YEAR  free flight over its map (or 1991..1993's world): no harm, no\n"
+            "           enemy fire, the position on screen, M drops a marker into " CFG_DIR "explore-markers.json\n"
             "       sturmovik --validate-mission FILE.json   check a mission file and exit\n");
 }
 
@@ -100,7 +102,7 @@ int main(int argc, char **argv)
     bool headless = false;
     int intro = -1, protect = 0;
     bool list_mods = false;
-    const char *custom_mission = NULL, *validate_mission = NULL;
+    const char *custom_mission = NULL, *validate_mission = NULL, *explore = NULL;
     plat_os_init();
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--view") || !strcmp(argv[i], "--fly") || !strcmp(argv[i], "--fly-script")) return view_main(argc, argv);
@@ -147,6 +149,7 @@ int main(int argc, char **argv)
         /* the custom_missions mod (src/mods/custom_missions.c): its options switch it on */
         else if (!strcmp(argv[i], "--custom-mission") && i + 1 < argc) custom_mission = argv[++i], mods_cli_imply("custom_missions", true);
         else if (!strcmp(argv[i], "--validate-mission") && i + 1 < argc) validate_mission = argv[++i];
+        else if (!strcmp(argv[i], "--explore") && i + 1 < argc) explore = argv[++i], mods_cli_imply("custom_missions", true);
         else if (!strcmp(argv[i], "--missions-dir") && i + 1 < argc) custom_missions_add_dir(argv[++i]), mods_cli_imply("custom_missions", true);
         else { usage(); return 2; }
     }
@@ -199,7 +202,7 @@ int main(int argc, char **argv)
 
     /* no screen given: play the game from the roster (interactive) */
     if (!screen && !shot && !headless) screen = "frontend";
-    if (!screen && custom_mission) screen = "frontend";
+    if (!screen && (custom_mission || explore)) screen = "frontend";
     /* modern display (the modern_display mod): its settings file only for interactive play, the
      * flags always; the window options also without the mod */
     if (!(headless || shot)) modern_load_settings();
@@ -223,6 +226,7 @@ int main(int argc, char **argv)
             input_init(&g_fb, interactive, keys, shot);
             if (!frontend_init(&g_fb)) return 1;
             if (custom_mission && !custom_missions_start(custom_mission)) return 1; /* the mod: its briefing first */
+            if (explore && !custom_missions_explore(explore)) return 1;                /* the mod: the flight alone */
             /* the title (DS:00d8) is on when playing, off in headless/scripted runs unless --intro;
              * the copy protection (DS:00d9) only with --protect */
             g_fe_title = intro < 0 ? interactive : intro;

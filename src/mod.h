@@ -67,6 +67,13 @@ typedef struct mod {
      * mission file is loaded, native code to run in place of its 8086 overlay (NULL = none) */
     bool (*mission_file)(const char *name, uint8_t **data, size_t *len);
     const mission_code *(*mission_code)(const char *file);
+
+    /* in flight: draw over the frame (the 2D layer, after the HUD and the cockpit), every frame;
+     * it must only draw */
+    void (*frame_draw)(game_t *g);
+    /* in flight: return true to stop object `launcher` (an AI brain) from firing this shot (the AI
+     * goes on as if it had fired) */
+    bool (*hold_fire)(uint16_t launcher);
 } mod;
 
 /* command line: --mod NAME, --no-mod NAME, --original; true when argv[*i] was one (and its
@@ -90,5 +97,7 @@ bool mods_key(game_t *g, int code);
  * one */
 int mods_menu_entries(const char **text, const mod **who, int max);
 bool mods_menu_open(const mod *m, fe_mission *pick);
+void mods_frame_draw(game_t *g);
+bool mods_hold_fire(uint16_t launcher);
 
 #endif

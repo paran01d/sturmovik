@@ -1021,7 +1021,22 @@ static void put_wp(buf *b, int index, const char *name, const rpos *r, int varia
     put8(b, 4), put24(b, 0), put24(b, 0), put24(b, 0);
 }
 
-uint8_t *cm_compile(cmission *m, size_t *len)
+void cm_blank(cmission *m, int year)
+{
+    memset(m, 0, sizeof *m);
+    snprintf(m->path, sizeof m->path, "%d", 1991 + year);
+    snprintf(m->title, sizeof m->title, "EXPLORE %d", 1991 + year);
+    snprintf(m->menu, sizeof m->menu, "The %d world", 1991 + year);
+    m->year = year;
+    m->start.kind = m->landing.kind = CM_POS_RANDOM_AIRBASE;
+    m->populate = true;
+    m->briefing[0] = dup("");
+    m->nbriefing = 1;
+    for (int k = 0; k < 3; k++) m->debrief[0][k] = dup("");
+    m->ndebrief = 1;
+}
+
+uint8_t *cm_compile(cmission *m, bool explore, size_t *len)
 {
     live_world();
     buf b = {0};
@@ -1029,6 +1044,7 @@ uint8_t *cm_compile(cmission *m, size_t *len)
     put8(&b, 0xff);
     put16(&b, 0), put16(&b, 0), put8(&b, 0xff); /* no names */
     put8(&b, 0x87), putstr(&b, m->title);
+    if (explore) put8(&b, 0x8a); /* FREE.S's flag: no score, no hits on the player */
     if (m->variants) put8(&b, 0x84), put8(&b, (unsigned)m->variants);
     g_nrecs = 0;
     /* the player's start and TAKEOFF */
