@@ -69,6 +69,13 @@ bool config_save(void);               /* 3857:056e */
  * (the save_text mod writes su25.cfg.txt) */
 extern void (*g_career_saved)(const uint8_t *bin, const char *path);
 
+/* port addition: a mission that must not change the career (a custom mission, mod.h). While
+ * held, config_save writes nothing; career_release puts the pilot and the roster back as they
+ * were at career_hold, whatever the mission did to them (the options stay as they are now). */
+void career_hold(void);
+void career_release(void);
+bool career_held(void);
+
 void pilot_clear_current(void);       /* 3857:000a */
 void pilot_store_current(void);       /* 3857:004d */
 void pilot_load_slot(int slot);       /* 3857:00ec */

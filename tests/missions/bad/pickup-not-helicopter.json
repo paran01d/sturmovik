@@ -1,0 +1,1 @@
+{ "format": 1, "title": "BAD", "year": 1991, "briefing": "b", "debriefing": {"success": "s", "failure": "f"}, "waypoints": [{"name": "P", "x": 1000, "z": 1000}], "objects": [{"id": "h", "type": "TRUCK", "near": "start"}, {"id": "p", "type": "PILOT", "x": 1000, "z": 1000}], "objectives": [{"type": "protect", "objects": "p", "pickup": {"by": "h", "at": "P"}}] }

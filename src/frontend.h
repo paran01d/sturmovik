@@ -29,6 +29,23 @@ int frontend_run(void);
 /* game_main's DS:00d8 (title sequence 2f5e:2c44) and DS:00d9 (copy protection 2f5e:2574) */
 extern bool g_fe_title, g_fe_protect, g_fe_roster_first;
 
+/* A mission picked outside scenario.bin (a mod's page, mod.h menu_open; --custom-mission).
+ * file: the name the loader asks the mods for (mission_file); year: the campaign world 0..2;
+ * career = false: flown without any effect on the pilot's career (career_hold from the briefing
+ * to the end of the debrief; for a pilot-less start a temporary pilot flies it). */
+typedef struct {
+    char file[16];
+    char title[48];
+    int year;
+    bool career;
+} fe_mission;
+/* go straight to this mission's briefing (the title, roster and lists skipped); after its
+ * debrief the briefing comes again, Esc there ends the game */
+void frontend_start_mission(const fe_mission *m);
+
+/* a mission outside the career is over (its debrief done): the career as it was before */
+void frontend_mission_over(void);
+
 /* selected mission (scenario.bin record) */
 extern char g_mission_file[16]; /* DS:e5c3 */
 extern int g_mission_variant;

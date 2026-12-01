@@ -75,6 +75,30 @@ game only through these:
   2). Return true on a cut: the core then flushes the renderer's caches and the modern display's
   interpolation.
 
+- `menu_entry()` and `menu_open(&pick)`: an entry of the mod's own after the original mission list
+  (`mission_select_screen` in `frontend.c` asks every enabled mod for its text; with one, the
+  campaign's 11 rows and it are drawn 10 px apart instead of 11 so the 12th stays above the keys
+  line). Choosing it runs `menu_open`, the mod's page (drawn with the front end's pictures and
+  fonts); it returns true with an `fe_mission` (`frontend.h`: the file name to load, title, year,
+  `career`) or false for the list again. A mission with `career = false` is flown outside the
+  career: `career_hold` (`career.h`) from its briefing to the end of its debrief, no saves, no
+  promotion offer, then everything put back; a temporary pilot flies it when none is active. After
+  its debrief the mod's page opens again. `frontend_start_mission(&pick)` starts at such a
+  mission's briefing (`--custom-mission`).
+- `mission_file(name, &data, &len)`: the bytes of a mission (or world) file the loader would read
+  from the archives (`load_scenario_file` in `mission.c`); return true with a malloc'd buffer. The
+  loader parses it as any `.S`, so the mission's objects are made exactly as the originals' are.
+  `mission.c` reaches it through `g_mission_file_hook`, which `mods_init` sets only while a mod with
+  this hook is on (the AI and collision test harnesses link `mission.c` without the mods).
+- `mission_code(file)`: after a mission file is loaded, a `mission_code` (`mission.h`) to run in
+  place of its 8086 overlay, or NULL: `briefing(dst, variant, year)`, `kill(object, slot)` (every
+  destroyed object; the overlay only hears of slot objects), `event(code)`, `debrief(dst, landing,
+  year, &raw)` with the overlay's text codes and raw score, and `career` (false: as above).
+  `g_mission_code_hook`, set like the file hook.
+
+`custom_missions` (src/mods/custom_missions.c, the format in src/mods/cmission.c and
+`docs/formats/custom-missions.md`) uses the last three.
+
 New hook points are added when a mod needs them: each is one call in the core, made only for enabled
 mods.
 

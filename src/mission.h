@@ -14,6 +14,7 @@
 #ifndef SU_MISSION_H
 #define SU_MISSION_H
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "overlay.h"
@@ -51,6 +52,18 @@ typedef struct {
     uint16_t script_len;   /* attr 0x89: per-object AI script, slot references resolved (1068:8074) */
     const uint8_t *script; /* points into g_mis.scripts */
 } mis_obj;
+
+/* A mission's code in native C, in place of the 8086 overlay (port addition: the custom_missions
+ * mod; mod.h mission_code). The four entries take the overlay's arguments; kill gets every
+ * destroyed object (the overlay only hears of slot objects, as slot index). career = false: the
+ * mission changes nothing in the pilot's career (rank, medals, campaign progress, the roster). */
+typedef struct mission_code {
+    bool (*briefing)(char dst[OVL_TEXT_SIZE], int variant, int year);
+    void (*kill)(uint16_t obj_id, int slot); /* slot -1 when the object is in none */
+    void (*event)(int code);
+    bool (*debrief)(char dst[OVL_TEXT_SIZE], int landing, int year, int16_t *raw);
+    bool career;
+} mission_code;
 
 typedef struct {
     /* scenario.bin record */
@@ -109,6 +122,7 @@ typedef struct {
     uint8_t *blob;         /* DS:0e80 */
     int blob_len;
     overlay *code;
+    const mission_code *native; /* port addition: a mod's mission code instead of the overlay */
     /* briefing text (entry 0) */
     char briefing[OVL_TEXT_SIZE + 1];
     /* scratch for name lookups */
@@ -134,6 +148,12 @@ bool mission_init(const char *file, int year, int tier, uint16_t ticks);
 bool mission_load(const char *file, int year, int tier);
 /* test hook: if >= 0, replaces the raw score returned by overlay entry 3 */
 extern int g_mission_raw_override;
+/* port additions for mods (mod.c installs them while a mod with these hooks is on; NULL = none):
+ * the bytes of a mission file in place of the archive's (load_scenario_file; a malloc'd buffer,
+ * the loader frees it), and a mission's native code in place of its overlay (called after the
+ * file is loaded; NULL = the overlay) */
+extern bool (*g_mission_file_hook)(const char *name, uint8_t **data, size_t *len);
+extern const mission_code *(*g_mission_code_hook)(const char *file);
 /* force the 0x84 variant (-1 = random as the game does; the random call is still made) */
 extern int g_mission_force_variant;
 void mission_free(void);
@@ -144,6 +164,13 @@ bool mission_make_briefing(void);
 /* ---- per-frame hooks used by the game loop ---- */
 /* object destroyed: mission_notify_kill 1068:762a (calls entry 1 if it is in a slot) */
 void mission_notify_kill(uint16_t obj_id);
+/* test aids (--hooks): entry 1 with slot index i / every target (attr 0x85) object in turn (n-th,
+ * 0-based) as if destroyed; false if the mission has no code */
+bool mission_hook_kill_slot(int i);
+bool mission_hook_kill_target(int n);
+/* the n-th target object (attr 0x85; 0-based), 0 if none */
+uint16_t mission_target_object(int n);
+bool mission_hook_event(int code);
 /* mission_notify_event 1068:765e (entry 2): 0x45 camera photo of a locked objective (fire_weapon with
  * def 0x1176), 0x46 pilot died (debrief of 0x8b missions), others from AI scripts (ai_behaviour) */
 void mission_notify_event(int code);

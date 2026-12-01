@@ -14,6 +14,7 @@
 #include "career.h"
 #include "ealib.h"
 #include "frontend.h"
+#include "game.h"
 #include "exe.h"
 #include "mission.h"
 #include "overlay.h"
@@ -42,6 +43,35 @@ static bool apply_hooks(overlay *o, const char *hooks)
         if (*h == '*') rep = strtol(h + 1, &e, 0), h = e;
         for (long i = 0; i < rep; i++) {
             bool ok = kind == 'k' ? overlay_kill(o, (int)v) : kind == 'e' ? overlay_event(o, (int)v) : false;
+            if (!ok) return false;
+        }
+        if (*h == ',') h++;
+        else if (*h) {
+            fprintf(stderr, "bad hooks near '%s'\n", h);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* the same for the loaded mission (g_mis: overlay or native code); "t<n>" also destroys the n-th
+ * target object (attr 0x85) and "i<id>" mission object id as the weapons code does
+ * (mission_notify_kill); "l<n>" locks the n-th target object (the target of camera events e69) */
+static bool apply_mission_hooks(const char *hooks)
+{
+    for (const char *h = hooks; h && *h;) {
+        char kind = *h++;
+        char *e;
+        long v = strtol(h, &e, 0), rep = 1;
+        h = e;
+        if (*h == '*') rep = strtol(h + 1, &e, 0), h = e;
+        for (long i = 0; i < rep; i++) {
+            bool ok = kind == 'k' ? mission_hook_kill_slot((int)v)
+                      : kind == 'e' ? mission_hook_event((int)v)
+                      : kind == 't' ? mission_hook_kill_target((int)v)
+                      : kind == 'i' ? (v > 0 && v <= g_mis.nobj && (mission_notify_kill((uint16_t)v), true))
+                      : kind == 'l' ? (g_game.target = mission_target_object((int)v)) != 0
+                                    : false;
             if (!ok) return false;
         }
         if (*h == ',') h++;
@@ -232,7 +262,7 @@ bool missiontool_debrief(const char *end, const char *hooks, int fate, const cha
 {
     g_mission_raw_override = raw;
     if (!frontend_load_mission()) return false;
-    if (hooks && (!g_mis.code || !apply_hooks(g_mis.code, hooks))) return false;
+    if (hooks && !apply_mission_hooks(hooks)) return false;
     career *c = &g_career;
     mission_end_input in = {g_mis.obj[0].x, g_mis.obj[0].z, 1, false, 0x7fff, 0x7fff};
     c->fate = 0;
@@ -256,5 +286,6 @@ bool missiontool_debrief(const char *end, const char *hooks, int fate, const cha
     mission_evaluate_end(&in);
     if (dpicks) rng_script(dpicks);
     debrief_screen();
+    frontend_mission_over(); /* a mission outside the career: the career as before */
     return g_career.p.active ? mission_select_screen() : roster_screen();
 }

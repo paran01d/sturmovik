@@ -19,10 +19,13 @@
 #define ATTACH_PARENT_PROCESS ((DWORD)-1) /* (declared for _WIN32_WINNT >= 0x0501 only) */
 #endif
 #else
+#include <dirent.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+
+#include "compat.h"
 
 /* ---- config directory ------------------------------------------------------------------ */
 
@@ -108,6 +111,60 @@ void plat_mkdirs(const char *path)
 #endif
             *p = c;
         }
+}
+
+/* ---- folder listing ----------------------------------------------------------------------- */
+
+static bool has_ext(const char *name, const char *ext)
+{
+    size_t n = strlen(name), e = strlen(ext);
+    return n > e && !strcasecmp(name + n - e, ext);
+}
+
+static void add_name(char ***names, int *n, int *cap, const char *s)
+{
+    if (*n == *cap) {
+        *cap = *cap ? *cap * 2 : 16;
+        char **nn = realloc(*names, (size_t)*cap * sizeof *nn);
+        if (!nn) return;
+        *names = nn;
+    }
+    size_t k = strlen(s) + 1;
+    char *d = malloc(k);
+    if (!d) return;
+    memcpy(d, s, k);
+    (*names)[(*n)++] = d;
+}
+
+int plat_list_dir(const char *dir, const char *ext, char ***names)
+{
+    int n = 0, cap = 0;
+    *names = NULL;
+#ifdef _WIN32
+    char pat[1100];
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && has_ext(fd.cFileName, ext)) add_name(names, &n, &cap, fd.cFileName);
+    while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    while ((e = readdir(d)))
+        if (e->d_name[0] != '.' && has_ext(e->d_name, ext)) add_name(names, &n, &cap, e->d_name);
+    closedir(d);
+#endif
+    for (int i = 1; i < n; i++) /* by name, ignoring case */
+        for (int j = i; j > 0 && strcasecmp((*names)[j - 1], (*names)[j]) > 0; j--) {
+            char *t = (*names)[j];
+            (*names)[j] = (*names)[j - 1];
+            (*names)[j - 1] = t;
+        }
+    return n;
 }
 
 /* ---- console / interrupt ------------------------------------------------------------------

@@ -23,6 +23,9 @@ kernel32.dll!CreateEventA
 kernel32.dll!DeleteCriticalSection
 kernel32.dll!EnterCriticalSection
 kernel32.dll!ExitProcess
+kernel32.dll!FindClose
+kernel32.dll!FindFirstFileA
+kernel32.dll!FindNextFileA
 kernel32.dll!FreeLibrary
 kernel32.dll!GetLastError
 kernel32.dll!GetModuleFileNameA

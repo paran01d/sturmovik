@@ -66,6 +66,9 @@ add_executable(sturmovik
     src/mods/absolute_throttle.c
     src/mods/couch_fullscreen.c
     src/mods/modern_display.c
+    src/mods/custom_missions.c
+    src/mods/cmission.c
+    src/json.c
     src/hud.c
     src/cockpit.c
     src/collide.c

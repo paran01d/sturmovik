@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "title": "TEST PICKUP",
+  "menu_name": "Test: Protect and Pick Up",
+  "year": 1991,
+  "start": { "airbase": "Brody" },
+  "waypoints": [
+    { "name": "PICKUP", "near": "start", "dx": 3000, "dz": 4000 }
+  ],
+  "objects": [
+    { "id": "heli", "type": "KA-27 BOORAN", "near": "start", "dx": -150, "dz": 200, "heading": 270 },
+    { "id": "agent", "type": "PILOT", "near": "start", "dx": 3000, "dz": 4000, "group": "agents" }
+  ],
+  "objectives": [
+    { "type": "protect", "objects": "agents",
+      "pickup": { "by": "heli", "at": "PICKUP", "wait": 5,
+                  "messages": { "approach": "THE KA-27 IS NEAR THE PILOT", "home": "THE KA-27 IS HOME" } } }
+  ],
+  "briefing": "Test mission: a helicopter from {start} picks up a pilot at the PICKUP waypoint ({place:0}) and flies home.",
+  "debriefing": { "success": "Pilot rescued.", "failure": "Pilot lost." }
+}

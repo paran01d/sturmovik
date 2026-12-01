@@ -1,0 +1,1 @@
+{ "format": 1, "title": "BAD", "year": 1991, "briefing": "b", "debriefing": {"success": "s", "failure": "f"}, "objects": [{"id": "t", "type": "TRUCK", "location": "Atlantis"}], "objectives": [{"type": "destroy", "targets": "t"}] }

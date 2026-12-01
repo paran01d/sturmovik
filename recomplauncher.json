@@ -17,7 +17,8 @@
   },
   "saves": ["{data}/su25.cfg*", "{data}/settings.ini", "{data}/modern.cfg"],
   "folders": {
-    "saves": [{ "path": "{data}" }]
+    "saves": [{ "path": "{data}" }],
+    "missions": [{ "path": "{data}/missions" }]
   },
   "settings": [
     {
@@ -138,10 +139,20 @@
         { "label": "On", "args": ["--mod", "modern_display"] },
         { "label": "Off", "args": ["--no-mod", "modern_display"] }
       ]
+    },
+    {
+      "id": "mod_custom_missions", "label": "Custom Missions", "in": "args", "group": "Mods",
+      "help": "Missions you make or download (JSON files in the missions folder) get their own page after the mission list. They are flown outside your career: rank, medals and progress stay as they were.",
+      "choices": [
+        { "label": "Game's option", "args": [] },
+        { "label": "On", "args": ["--mod", "custom_missions"] },
+        { "label": "Off", "args": ["--no-mod", "custom_missions"] }
+      ]
     }
   ],
   "actions": [
-    { "id": "saves", "label": "Saves and Settings", "help": "Your pilots (su25.cfg) and settings.ini.", "open": "saves" }
+    { "id": "saves", "label": "Saves and Settings", "help": "Your pilots (su25.cfg) and settings.ini.", "open": "saves" },
+    { "id": "missions", "label": "Custom Missions Folder", "help": "Put custom mission files (*.json) here; the Custom Missions mod lists them.", "open": "missions" }
   ],
   "system": {
     "windows": { "version": "10" },

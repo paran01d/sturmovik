@@ -1,0 +1,1 @@
+{ "format": 1, "title": "BAD", "year": 1991, "briefing": "b", "debriefing": {"success": "s", "failure": "f"}, "waypoints": [{"name": "A", "x": 1, "z": 1}, {"name": "B", "x": 2, "z": 2}, {"name": "C", "x": 3, "z": 3}], "objectives": [{"type": "land"}] }

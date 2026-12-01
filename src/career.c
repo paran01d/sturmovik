@@ -177,8 +177,33 @@ bool config_load(bool apply_options)
     return true;
 }
 
+static career g_held;
+static bool g_is_held;
+
+void career_hold(void)
+{
+    if (g_is_held) return;
+    g_held = g_career;
+    g_is_held = true;
+}
+
+void career_release(void)
+{
+    if (!g_is_held) return;
+    career cur = g_career;
+    g_career = g_held;
+    /* the options (detail, sound ... changed in flight) are not the career: they stay */
+    g_career.video = cur.video, g_career.control = cur.control, g_career.sound_flags = cur.sound_flags;
+    g_career.sound_device = cur.sound_device, g_career.detail = cur.detail, g_career.cockpit_speed = cur.cockpit_speed;
+    g_career.b7 = cur.b7, g_career.easy_landings = cur.easy_landings, g_career.b9 = cur.b9, g_career.flicker = cur.flicker;
+    g_is_held = false;
+}
+
+bool career_held(void) { return g_is_held; }
+
 bool config_save(void)
 {
+    if (g_is_held) return true; /* a mission outside the career: nothing to keep */
     uint8_t b[CFG_SIZE];
     b[0] = 0xbb;
     b[1] = g_career.video, b[2] = g_career.control, b[3] = g_career.sound_flags;
