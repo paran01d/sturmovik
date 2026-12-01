@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "title": "TRUCK HUNT",
+  "menu_name": "Destroy Supply Trucks near Spremberg",
+  "year": 1991,
+  "author": "sturmovik examples",
+  "start": { "airbase": "Brody" },
+  "landing": { "airbase": "Wroclaw" },
+  "waypoints": [
+    { "name": "TRUCKS", "location": "Spremberg", "dx": 600, "dz": 400 }
+  ],
+  "objects": [
+    { "id": "truck1", "type": "TRUCK", "location": "Spremberg", "dx": 500, "dz": 300, "heading": 90, "group": "trucks", "target": true },
+    { "id": "truck2", "type": "TRUCK", "location": "Spremberg", "dx": 640, "dz": 300, "heading": 90, "group": "trucks", "target": true },
+    { "id": "truck3", "type": "TRUCK", "location": "Spremberg", "dx": 780, "dz": 300, "heading": 90, "group": "trucks", "target": true },
+    { "type": "S-60", "near": "truck2", "dx": -300, "dz": 250 },
+    { "type": "MAN WITH AK-47", "near": "truck1", "dx": -60, "dz": 40 },
+    { "type": "FIM-92A STINGER", "near": "truck3", "dx": 200, "dz": -150, "min_tier": 1 }
+  ],
+  "objectives": [
+    { "type": "destroy", "targets": "trucks", "count": 3, "partial": 1 }
+  ],
+  "briefing": "Three trucks carrying stolen fuel for the terrorists have stopped on the road east of Spremberg.\n\nFly from {start}, find the trucks near the TRUCKS waypoint and destroy all three before they move on.  They are guarded by an S-60 anti-aircraft gun.\n\nLand at {landing} when you are done.",
+  "debriefing": {
+    "success": "All three trucks are burning.  The terrorists will be short of fuel for weeks.",
+    "partial": "Some of the trucks got away.  The terrorists will have fuel for a few more raids.",
+    "failure": "The trucks are gone and so is the fuel.  We expected better, Comrade."
+  }
+}

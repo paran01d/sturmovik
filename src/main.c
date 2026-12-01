@@ -11,6 +11,7 @@
 #include "input.h"
 #include "mod.h"
 #include "modern.h"
+#include "mods/custom_missions.h"
 #include "pic.h"
 #include "platform.h"
 #include "rng.h"
@@ -59,7 +60,8 @@ static void usage(void)
             "  --import-save FILE  turn such a text back into the binary roster (--cfg)\n"
             "  --screen debrief: load the mission (--mission N, --picks), run --hooks, end the flight as\n"
             "           --end ctrlq|eject|chute|home|crash [--fate N], then the debrief chain;\n"
-            "           --hooks k0,e69*8 = kill of slot 0 / mission event 0x45 x8; --debrief-picks re-scripts\n"
+            "           --hooks k0,e69*8 = kill of slot 0 / mission event 0x45 x8 (t2: the third target object\n"
+            "           destroyed, i1450: object 1450, l0: the first target locked); --debrief-picks re-scripts\n"
             "           the RNG just before the debrief; --raw-score N replaces entry 3\'s result (like\n"
             "           the test EXE build/re/SU25_SCORE10K.EXE does with 10000)\n"
             "  in flight (after the loadout): --flight FILE scripted flight (headless; lines \"FRAME key K\",\n"
@@ -78,7 +80,11 @@ static void usage(void)
             "           switches it on/off. Window (always): --window WxH, --fullscreen; Alt+Enter switches\n"
             "           window/fullscreen\n"
             "  mods (changes the original doesn't have; README \"Mods\"): --list-mods, --mod NAME, --no-mod NAME,\n"
-            "           --original (every mod off: the 1990 game); the settings file's [mods] keeps the choice\n");
+            "           --original (every mod off: the 1990 game); the settings file's [mods] keeps the choice\n"
+            "  custom missions (the custom_missions mod; docs/formats/custom-missions.md; each switches it on):\n"
+            "           --custom-mission FILE.json  fly it, from the briefing (outside the career)\n"
+            "           --missions-dir DIR  mission files there too (besides " CFG_DIR "missions)\n"
+            "       sturmovik --validate-mission FILE.json   check a mission file and exit\n");
 }
 
 int main(int argc, char **argv)
@@ -94,6 +100,7 @@ int main(int argc, char **argv)
     bool headless = false;
     int intro = -1, protect = 0;
     bool list_mods = false;
+    const char *custom_mission = NULL, *validate_mission = NULL;
     plat_os_init();
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--view") || !strcmp(argv[i], "--fly") || !strcmp(argv[i], "--fly-script")) return view_main(argc, argv);
@@ -137,6 +144,10 @@ int main(int argc, char **argv)
         else if (modern_arg(argc, argv, &i)) continue;
         else if (mods_arg(argc, argv, &i)) continue;
         else if (!strcmp(argv[i], "--list-mods")) list_mods = true;
+        /* the custom_missions mod (src/mods/custom_missions.c): its options switch it on */
+        else if (!strcmp(argv[i], "--custom-mission") && i + 1 < argc) custom_mission = argv[++i], mods_cli_imply("custom_missions", true);
+        else if (!strcmp(argv[i], "--validate-mission") && i + 1 < argc) validate_mission = argv[++i];
+        else if (!strcmp(argv[i], "--missions-dir") && i + 1 < argc) custom_missions_add_dir(argv[++i]), mods_cli_imply("custom_missions", true);
         else { usage(); return 2; }
     }
     if (export_save || import_save) { /* the roster as text (savetext.h): no game data needed */
@@ -169,6 +180,11 @@ int main(int argc, char **argv)
             data = data_next_to_exe;
         }
     }
+    if (validate_mission) { /* with the game's files when there are some: type and place names */
+        bool game = ea_open(data) == 0 && exe_load(data) == 0;
+        if (!game) fprintf(stderr, "(no game data in '%s': the file's form only)\n", data);
+        return custom_missions_validate(validate_mission, game);
+    }
     if (ea_open(data) != 0) {
         fprintf(stderr, "cannot open game archives in '%s' (need original SU25.0-SU25.6)\n", data);
         return 1;
@@ -183,6 +199,7 @@ int main(int argc, char **argv)
 
     /* no screen given: play the game from the roster (interactive) */
     if (!screen && !shot && !headless) screen = "frontend";
+    if (!screen && custom_mission) screen = "frontend";
     /* modern display (the modern_display mod): its settings file only for interactive play, the
      * flags always; the window options also without the mod */
     if (!(headless || shot)) modern_load_settings();
@@ -205,6 +222,7 @@ int main(int argc, char **argv)
             career_set_paths(cfg, data);
             input_init(&g_fb, interactive, keys, shot);
             if (!frontend_init(&g_fb)) return 1;
+            if (custom_mission && !custom_missions_start(custom_mission)) return 1; /* the mod: its briefing first */
             /* the title (DS:00d8) is on when playing, off in headless/scripted runs unless --intro;
              * the copy protection (DS:00d9) only with --protect */
             g_fe_title = intro < 0 ? interactive : intro;

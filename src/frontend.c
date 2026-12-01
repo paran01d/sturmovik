@@ -12,6 +12,7 @@
 #include "gfx.h"
 #include "input.h"
 #include "mission.h"
+#include "mod.h"
 #include "rng.h"
 #include "text.h"
 #include "title.h"
@@ -399,6 +400,14 @@ static int g_scen_sel;      /* DS:b806 */
 static int g_preselect = -1;
 int g_mission_index = -1;   /* index into the unfiltered scenario.bin */
 static char g_mission_title[48];
+/* port addition: entries the mods add after the original list (mod.h menu_entry) */
+#define MAX_EXTRA 4
+static int g_scen_orig;     /* scenario.bin records shown (g_scen_count without the extras) */
+static const char *g_extra_text[MAX_EXTRA];
+static const mod *g_extra_mod[MAX_EXTRA];
+static const mod *g_reopen;  /* back from a mod's mission: open its page again */
+static fe_mission g_pick;    /* the mission, when it came from a mod (g_pick_on) */
+static bool g_pick_on, g_pick_held, g_start_pick;
 
 void frontend_select_mission(int index, int variant)
 {
@@ -429,10 +438,13 @@ static void mission_select_draw_entry(int i)
     if (i >= g_scen_count) return;
     gfx_set_font(&g_font_prop);
     char name[46];
-    memcpy(name, g_scen + i * SCEN_REC, 45);
+    if (i >= g_scen_orig) snprintf(name, sizeof name, "%s", g_extra_text[i - g_scen_orig]);
+    else memcpy(name, g_scen + i * SCEN_REC, 45);
     name[45] = 0;
     g_text_fg = (i == g_scen_sel) ? 4 : 0;
-    gfx_text(g_textwin.ix + 8, (i % 12) * 0xb + g_textwin.iy + 0x1e, name);
+    /* (a mod's entry makes the campaign's 11 a 12th row: rows 10 px apart keep it above the keys
+     * line; the original's 11 px otherwise) */
+    gfx_text(g_textwin.ix + 8, (i % 12) * (g_scen_count > g_scen_orig ? 10 : 0xb) + g_textwin.iy + 0x1e, name);
 }
 
 static void mission_select_draw_page(void)
@@ -468,23 +480,45 @@ static void remember_mission(const uint8_t *rec)
     g_mission_title[45] = 0;
 }
 
-bool mission_select_screen(void)
+static void mission_select_draw(void)
 {
-    size_t len;
-    g_scen = ea_load("scenario.bin", &len);
-    if (!g_scen) return false;
-    filter_scenarios(len);
-    g_scen_sel = 0;
     gfx_load_screen_pic("clipB");
     text_window_set(0x18, 0x1e, 0xd0, 0xa0, 0, 0, NULL);
     mission_select_draw_page();
     g_text_fg = 4;
     gfx_text(0x40, 0xb8, "\x1b\x1c Select     \x1d Accept");
     input_flush();
-    int k;
+}
+
+bool mission_select_screen(void)
+{
+    size_t len;
+    g_scen = ea_load("scenario.bin", &len);
+    if (!g_scen) return false;
+    filter_scenarios(len);
+    g_scen_orig = g_scen_count;
+    int nextra = mods_menu_entries(g_extra_text, g_extra_mod, MAX_EXTRA);
+    g_scen_count += nextra;
+    g_scen_sel = 0;
+    bool picked = false;
+    for (int i = 0; i < nextra; i++)
+        if (g_reopen == g_extra_mod[i]) g_scen_sel = g_scen_orig + i;
+    mission_select_draw();
+    int k = 0;
+    if (g_reopen && g_scen_sel >= g_scen_orig) k = KEY_ENTER; /* back from a mod's mission: its page */
+    g_reopen = NULL;
     for (;;) {
+        if (k == KEY_ENTER && g_scen_sel >= g_scen_orig) { /* a mod's entry: its own page */
+            if (mods_menu_open(g_extra_mod[g_scen_sel - g_scen_orig], &g_pick)) {
+                g_reopen = g_extra_mod[g_scen_sel - g_scen_orig];
+                picked = true;
+                break;
+            }
+            mission_select_draw();
+        }
         int r = g_scen_sel % 12;
         k = ui_wait_key();
+        if (k == KEY_ENTER && g_scen_sel >= g_scen_orig) continue;
         if (k == KEY_PGUP) mission_select_move(g_scen_sel - (r < 1 ? 12 : r));
         else if (k == KEY_PGDN) mission_select_move(g_scen_sel + (r < 0xb ? 0xb - r : 12));
         else if (k == KEY_HOME) mission_select_move(0);
@@ -499,6 +533,15 @@ bool mission_select_screen(void)
         g_text_fg = 0;
         gfx_text(w->ix + 0x46, 0x60, "Please wait ...");
         input_present();
+        g_pick_on = picked;
+        if (picked) {
+            snprintf(g_mission_file, sizeof g_mission_file, "%s", g_pick.file);
+            snprintf(g_mission_title, sizeof g_mission_title, "%s", g_pick.title);
+            g_mission_index = -1;
+            free(g_scen);
+            g_scen = NULL;
+            return true;
+        }
         remember_mission(g_scen + g_scen_sel * SCEN_REC);
         /* index in the unfiltered list, for the briefing loader */
         size_t n2;
@@ -597,11 +640,46 @@ static bool g_mission_loaded;
 
 static const char *place_from_mission(int slot) { return g_place_override ? g_place_override : mission_slot_place(slot); }
 
+/* port addition: a mission picked outside scenario.bin that must not touch the career
+ * (fe_mission.career = false): the career is held from here to the end of the debrief, the world
+ * is the mission's year, and without an active pilot a temporary one flies it */
+static void pick_begin(void)
+{
+    if (!g_pick_on || g_pick.career || g_pick_held) return;
+    career_hold();
+    g_pick_held = true;
+    pilot *p = &g_career.p;
+    if (!p->active) {
+        pilot_clear_current();
+        p->active = 1;
+        snprintf(p->name, sizeof p->name, "Test Pilot");
+        p->pravda_ok = 1;
+    }
+    if (g_pick.year >= 0 && g_pick.year <= 2) p->year = (uint8_t)g_pick.year;
+}
+
+/* the end of such a mission (debrief done, or Esc from its briefing): the career as before */
+void frontend_mission_over(void)
+{
+    if (g_pick_held) career_release();
+    g_pick_held = false;
+}
+
+void frontend_start_mission(const fe_mission *m)
+{
+    g_pick = *m;
+    g_pick_on = g_start_pick = true;
+    snprintf(g_mission_file, sizeof g_mission_file, "%s", m->file);
+    snprintf(g_mission_title, sizeof g_mission_title, "%s", m->title);
+    g_mission_index = -1;
+}
+
 /* mission_init 1068:aad5 (+ mission_briefing's overlay call): load world + mission, run entry 0 */
 static bool ensure_mission(void)
 {
     if (g_mission_loaded) return true;
-    if (!g_mission_file[0]) {
+    pick_begin();
+    if (!g_mission_file[0] && !g_pick_on) {
         /* --screen briefing/map/weapons without going through mission select */
         size_t n;
         uint8_t *all = ea_load("scenario.bin", &n);
@@ -652,7 +730,14 @@ bool debrief_screen(void)
     ui_screen_reset();
     static char buf[TEXT_BUF_SIZE + 16];
     memset(buf, 0, sizeof buf);
+    /* a mission outside the career (mission_code.career false; port addition): whatever path led
+     * here, nothing of it is kept (frontend_mission_over), and no promotion is offered */
+    if (g_mis.native && !g_mis.native->career && !career_held()) {
+        career_hold();
+        g_pick_held = true;
+    }
     mission_debrief_plan plan = mission_debrief_begin(buf);
+    if (career_held()) g_career.promotion_offered = 0;
     if (getenv("SU_DEBRIEF_TRACE"))
         fprintf(stderr, "debrief: success %d dead %d picture %s mission score %d\n", plan.success, plan.dead,
                 plan.pic1 ? plan.pic1 : "-", (int)g_career.mission_score);
@@ -912,6 +997,10 @@ int frontend_run(void)
      * protection check ends the program (three misses: fatal_exit); once passed, DS:00d9 = 0. */
     enum { TITLE, ROSTER, PRAVDA, MISSIONS, BRIEFING } st = TITLE;
     bool force_roster = g_fe_roster_first, force_pravda = false, show_title = g_fe_title;
+    if (g_start_pick) { /* --custom-mission (port addition): straight to its briefing */
+        g_mission_loaded = false;
+        st = BRIEFING;
+    }
     for (;;) {
         switch (st) {
         case TITLE:
@@ -965,6 +1054,8 @@ int frontend_run(void)
         case BRIEFING:
             /* mission_briefing 1068:7494: report, then map + loadout; Esc -> mission select */
             if (!briefing_screen() || !weapons_loadout_screen()) {
+                frontend_mission_over();
+                if (g_start_pick) return 1; /* Esc: the end of a --custom-mission run */
                 st = MISSIONS;
                 break;
             }
@@ -976,6 +1067,8 @@ int frontend_run(void)
             ui_screen_reset();
             debrief_screen();
             g_mission_loaded = false;
+            frontend_mission_over();
+            if (g_start_pick) break; /* --custom-mission: its briefing again */
             /* 1068:0408: back to mission select with an active pilot, else the roster */
             if (g_career.p.active) {
                 st = MISSIONS;

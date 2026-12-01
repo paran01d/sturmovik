@@ -88,6 +88,9 @@ const char *plat_config_dir(void);
 void plat_config_path(char *buf, size_t n, const char *name); /* plat_config_dir()/NAME */
 bool plat_is_sep(char c);              /* '/' (and '\\' on Windows) */
 void plat_mkdirs(const char *path);    /* create the parent directories of path */
+/* the names of the files in dir whose names end in ext (any case), sorted by name; *names and
+ * each name are malloc'd. Returns the count (0 when there is no such folder). */
+int plat_list_dir(const char *dir, const char *ext, char ***names);
 /* a second Ctrl-C / SIGINT / SIGTERM ends the process at once (the first one becomes SDL's
  * quit event); call after SDL_Init */
 void plat_break_handler_install(void);

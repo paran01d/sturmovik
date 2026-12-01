@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "title": "PICTURE THIS",
+  "menu_name": "Photograph the Radar Site",
+  "year": 1991,
+  "author": "sturmovik examples",
+  "start": { "airbase": "Brody" },
+  "landing": { "airbase": "Wroclaw" },
+  "waypoints": [
+    { "name": "RADAR SITE", "location": "Senftenberg", "dx": -1500, "dz": 2000 }
+  ],
+  "objects": [
+    { "id": "radar", "type": "RADAR VEHICLE", "location": "Senftenberg", "dx": -1500, "dz": 2000, "heading": 45, "slot": 0 },
+    { "type": "TRUCK", "near": "radar", "dx": 120, "dz": -80 },
+    { "type": "SA-9 STRELLA SAM", "near": "radar", "dx": -400, "dz": 300, "min_tier": 1 },
+    { "type": "MAN WITH AK-47", "near": "radar", "dx": 60, "dz": 60 }
+  ],
+  "objectives": [
+    { "type": "photograph", "target": "radar", "photos": 4, "intact": true },
+    { "type": "land" }
+  ],
+  "briefing": "A new radar has been set up near {place:0}.  Intelligence needs pictures of it before we decide what to do about it.\n\nLoad the reconnaissance camera, lock the radar vehicle as your target and take at least four photographs.  Do not damage it: we want to know what it is, not what it was.\n\nThen land at {landing} with the film.",
+  "debriefing": {
+    "success": "Excellent pictures, Comrade.  The analysts are already arguing about them.",
+    "partial": "The pictures arrived, but not all of them, or not the way we asked.  The analysts will have to guess.",
+    "failure": "No usable pictures.  The radar is still a mystery."
+  }
+}

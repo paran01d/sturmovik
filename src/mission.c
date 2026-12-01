@@ -15,6 +15,8 @@ mission_state g_mis;
 mission_stores g_stores;
 int g_mission_force_variant = -1;
 int g_mission_raw_override = -1;
+bool (*g_mission_file_hook)(const char *name, uint8_t **data, size_t *len);
+const mission_code *(*g_mission_code_hook)(const char *file);
 
 /* ---------------- EXE tables ---------------- */
 
@@ -283,7 +285,9 @@ static bool load_scenario_file(bool keep_blob, bool keep_tables, const char *nam
     mission_state *m = &g_mis;
     size_t n;
     free(g_files[which]);
-    uint8_t *d = g_files[which] = ea_load(name, &n);
+    uint8_t *d = NULL;
+    if (!(g_mission_file_hook && g_mission_file_hook(name, &d, &n))) d = ea_load(name, &n);
+    g_files[which] = d;
     if (!d) return fail(name, "cannot load", 0);
     rd r = {d, n, 0, false};
     if (rd16(&r) != 0x6319 || rd16(&r) != 0x0620) return fail(name, "bad header", 0);
@@ -614,8 +618,9 @@ static bool load_world_and_mission(const char *file, int year, int tier)
     m->obj[0].x = m->start[0], m->obj[0].y = m->start[1], m->obj[0].z = m->start[2];
     m->obj[0].heading = m->start_heading;
     for (int i = 0; i < MIS_SLOTS; i++) m->place[i] = mission_slot_place(i);
-    if (m->blob) m->code = overlay_create(m->blob, (size_t)m->blob_len);
-    if (file && !m->code) fprintf(stderr, "mission: %s: no mission code\n", file);
+    if (file && g_mission_code_hook) m->native = g_mission_code_hook(file);
+    if (m->blob && !m->native) m->code = overlay_create(m->blob, (size_t)m->blob_len);
+    if (file && !m->code && !m->native) fprintf(stderr, "mission: %s: no mission code\n", file);
     return true;
 }
 
@@ -642,23 +647,62 @@ bool mission_make_briefing(void)
     mission_state *m = &g_mis;
     memset(m->briefing, 0, sizeof m->briefing);
     int rnd = (int)rng_bits(16); /* rand16 with the year already pushed */
+    if (m->native) return m->native->briefing(m->briefing, m->variant, m->year);
     if (!m->code) return false;
     return overlay_briefing(m->code, m->briefing, m->slot_obj, m->slot_name, m->variant, rnd, m->year);
 }
 
 void mission_notify_kill(uint16_t obj_id)
 {
-    if (!obj_id || !g_mis.code) return;
-    for (int i = 0; i < MIS_SLOTS; i++) /* mission_target_index 1068:7826 */
-        if (g_mis.slot_obj[i] == obj_id) {
-            overlay_kill(g_mis.code, i);
-            return;
-        }
+    if (!obj_id || !(g_mis.code || g_mis.native)) return;
+    int slot = -1;
+    for (int i = 0; i < MIS_SLOTS && slot < 0; i++) /* mission_target_index 1068:7826 */
+        if (g_mis.slot_obj[i] == obj_id) slot = i;
+    if (g_mis.native) g_mis.native->kill(obj_id, slot);
+    else if (slot >= 0) overlay_kill(g_mis.code, slot);
 }
 
 void mission_notify_event(int code)
 {
-    if (g_mis.code) overlay_event(g_mis.code, code);
+    if (g_mis.native) g_mis.native->event(code);
+    else if (g_mis.code) overlay_event(g_mis.code, code);
+}
+
+bool mission_hook_kill_slot(int i)
+{
+    if (g_mis.native) {
+        g_mis.native->kill(i >= 0 && i < MIS_SLOTS ? g_mis.slot_obj[i] : 0, i);
+        return true;
+    }
+    return g_mis.code && overlay_kill(g_mis.code, i);
+}
+
+uint16_t mission_target_object(int n)
+{
+    for (int i = 0; i < g_mis.nobj; i++)
+        if (g_mis.obj[i].objective && n-- == 0) return (uint16_t)(i + 1);
+    return 0;
+}
+
+bool mission_hook_kill_target(int n)
+{
+    for (int i = 0; i < g_mis.nobj; i++)
+        if (g_mis.obj[i].objective && n-- == 0) {
+            if (!g_mis.code && !g_mis.native) return false;
+            mission_notify_kill((uint16_t)(i + 1));
+            return true;
+        }
+    fprintf(stderr, "hooks: no such target object\n");
+    return false;
+}
+
+bool mission_hook_event(int code)
+{
+    if (g_mis.native) {
+        g_mis.native->event(code);
+        return true;
+    }
+    return g_mis.code && overlay_event(g_mis.code, code);
 }
 
 /* ---------------- end of mission ---------------- */
@@ -742,6 +786,7 @@ bool mission_run_debrief(char dst[OVL_TEXT_SIZE], int16_t *raw)
 {
     memset(dst, 0, OVL_TEXT_SIZE);
     *raw = 0;
+    if (g_mis.native) return g_mis.native->debrief(dst, g_career.landing, g_mis.year, raw);
     if (!g_mis.code) return false;
     return overlay_debrief(g_mis.code, dst, g_career.landing, g_mis.year, raw);
 }

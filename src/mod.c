@@ -13,6 +13,7 @@ extern const mod mod_roster_first;
 extern const mod mod_absolute_throttle;
 extern const mod mod_couch_fullscreen;
 extern const mod mod_modern_display;
+extern const mod mod_custom_missions;
 
 static const mod *const k_mods[] = {
     &mod_key_help,
@@ -22,6 +23,7 @@ static const mod *const k_mods[] = {
     &mod_absolute_throttle,
     &mod_couch_fullscreen,
     &mod_modern_display,
+    &mod_custom_missions,
 };
 #define NMODS ((int)(sizeof k_mods / sizeof k_mods[0]))
 
@@ -68,6 +70,34 @@ void mods_cli_imply(const char *id, bool on)
     if (m >= 0) g_imp[m] = on;
 }
 
+static bool mods_mission_file(const char *name, uint8_t **data, size_t *len)
+{
+    for (int i = 0; i < NMODS; i++)
+        if (g_on[i] && k_mods[i]->mission_file && k_mods[i]->mission_file(name, data, len)) return true;
+    return false;
+}
+
+static const mission_code *mods_mission_code(const char *file)
+{
+    for (int i = 0; i < NMODS; i++) {
+        const mission_code *c = g_on[i] && k_mods[i]->mission_code ? k_mods[i]->mission_code(file) : NULL;
+        if (c) return c;
+    }
+    return NULL;
+}
+
+int mods_menu_entries(const char **text, const mod **who, int max)
+{
+    int n = 0;
+    for (int i = 0; i < NMODS && n < max; i++) {
+        const char *t = g_on[i] && k_mods[i]->menu_entry ? k_mods[i]->menu_entry() : NULL;
+        if (t) text[n] = t, who[n++] = k_mods[i];
+    }
+    return n;
+}
+
+bool mods_menu_open(const mod *m, fe_mission *pick) { return m && m->menu_open && m->menu_open(pick); }
+
 void mods_init(void)
 {
     if (!g_cli_seen) memset(g_cli, -1, sizeof g_cli), memset(g_imp, -1, sizeof g_imp), g_cli_seen = true;
@@ -87,6 +117,10 @@ void mods_init(void)
         if (find(k) < 0) fprintf(stderr, "settings: [mods] unknown mod '%s' (--list-mods lists them)\n", k);
     for (int i = 0; i < NMODS; i++)
         if (g_on[i] && k_mods[i]->nactions) controls_add_actions(k_mods[i]->actions, k_mods[i]->nactions);
+    for (int i = 0; i < NMODS; i++) { /* the mission loader's hooks (mission.h), only while a mod uses them */
+        if (g_on[i] && k_mods[i]->mission_file) g_mission_file_hook = mods_mission_file;
+        if (g_on[i] && k_mods[i]->mission_code) g_mission_code_hook = mods_mission_code;
+    }
     for (int i = 0; i < NMODS; i++)
         if (g_on[i] && k_mods[i]->enable) k_mods[i]->enable();
 }

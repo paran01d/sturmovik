@@ -19,7 +19,9 @@
 #include <stdio.h>
 
 #include "controls.h"
+#include "frontend.h"
 #include "game.h"
+#include "mission.h"
 
 typedef enum {
     MOD_VIEW,      /* what you see or hear: never changes the simulation (tests check this) */
@@ -53,6 +55,18 @@ typedef struct mod {
      * flushes the renderer's caches and the modern display's interpolation) */
     void (*view_start)(game_t *g);
     bool (*view_camera)(game_t *g, rcamera *c, int *yaw, int *pitch, int *roll, int *zoom_bias);
+
+    /* the mission select screen: an entry after the original list (menu_entry returns its text,
+     * NULL = none this time). Choosing it runs menu_open, the mod's own page (drawn with the
+     * front end's pictures and fonts), which returns true with a mission picked (*pick filled
+     * in; the front end loads pick->file through mission_file) or false to go back to the list */
+    const char *(*menu_entry)(void);
+    bool (*menu_open)(fe_mission *pick);
+    /* mission load: the bytes of a mission or world file the loader would read from the game's
+     * archives (return true with a malloc'd buffer; the loader keeps and frees it), and after a
+     * mission file is loaded, native code to run in place of its 8086 overlay (NULL = none) */
+    bool (*mission_file)(const char *name, uint8_t **data, size_t *len);
+    const mission_code *(*mission_code)(const char *file);
 } mod;
 
 /* command line: --mod NAME, --no-mod NAME, --original; true when argv[*i] was one (and its
@@ -72,5 +86,9 @@ void mods_write_defaults(FILE *f); /* the [mods] section of the settings file's 
 
 /* hooks the core calls */
 bool mods_key(game_t *g, int code);
+/* mission select: the enabled mods' extra entries (up to max; their texts and mods), and opening
+ * one */
+int mods_menu_entries(const char **text, const mod **who, int max);
+bool mods_menu_open(const mod *m, fe_mission *pick);
 
 #endif
