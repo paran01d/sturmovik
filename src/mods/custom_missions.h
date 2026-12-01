@@ -11,6 +11,12 @@ void custom_missions_add_dir(const char *dir);
 bool custom_missions_start(const char *path);
 /* --explore FILE|YEAR: free flight over that mission's map, or the year's world (1991..1993) */
 bool custom_missions_explore(const char *arg);
+/* --export-world YEAR [OUT]: the editor's map data of that year from the player's files (OUT: a
+ * .js file for the page's <script>, else JSON; none or "-": standard output). Exit code. */
+int custom_missions_export_world(const char *year, const char *out);
+/* --mission-editor [--no-open]: the map data of the three years and a copy of the editor into
+ * <config>/mission-editor, the missions folder, then the page in the default browser. Exit code. */
+int custom_missions_editor(bool open);
 /* --validate-mission FILE: check it and print "FILE: ok ..." or "FILE: reason"; with_game: the
  * game's files are open (type and place names are checked too). Returns the exit code. */
 int custom_missions_validate(const char *path, bool with_game);

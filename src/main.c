@@ -86,7 +86,11 @@ static void usage(void)
             "           --missions-dir DIR  mission files there too (besides " CFG_DIR "missions)\n"
             "           --explore FILE.json|YEAR  free flight over its map (or 1991..1993's world): no harm, no\n"
             "           enemy fire, the position on screen, M drops a marker into " CFG_DIR "explore-markers.json\n"
-            "       sturmovik --validate-mission FILE.json   check a mission file and exit\n");
+            "       sturmovik --validate-mission FILE.json   check a mission file and exit\n"
+            "       sturmovik --mission-editor [--no-open]   the mission editor: its map data from your game files\n"
+            "           and a copy of it in " CFG_DIR "mission-editor, opened in your browser\n"
+            "       sturmovik --export-world YEAR [OUT]   just the map data of 1991..1993 (OUT.js / OUT.json; - or\n"
+            "           none: standard output)\n");
 }
 
 int main(int argc, char **argv)
@@ -103,6 +107,8 @@ int main(int argc, char **argv)
     int intro = -1, protect = 0;
     bool list_mods = false;
     const char *custom_mission = NULL, *validate_mission = NULL, *explore = NULL;
+    const char *export_world = NULL, *export_out = NULL;
+    bool mission_editor = false, no_open = false;
     plat_os_init();
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--view") || !strcmp(argv[i], "--fly") || !strcmp(argv[i], "--fly-script")) return view_main(argc, argv);
@@ -150,6 +156,13 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--custom-mission") && i + 1 < argc) custom_mission = argv[++i], mods_cli_imply("custom_missions", true);
         else if (!strcmp(argv[i], "--validate-mission") && i + 1 < argc) validate_mission = argv[++i];
         else if (!strcmp(argv[i], "--explore") && i + 1 < argc) explore = argv[++i], mods_cli_imply("custom_missions", true);
+        else if (!strcmp(argv[i], "--export-world") && i + 1 < argc) {
+            export_world = argv[++i];
+            if (i + 1 < argc && argv[i + 1][0] != '-') export_out = argv[++i];
+            else if (i + 1 < argc && !strcmp(argv[i + 1], "-")) export_out = argv[++i];
+            mods_cli_imply("custom_missions", true);
+        } else if (!strcmp(argv[i], "--mission-editor")) mission_editor = true, mods_cli_imply("custom_missions", true);
+        else if (!strcmp(argv[i], "--no-open")) no_open = true;
         else if (!strcmp(argv[i], "--missions-dir") && i + 1 < argc) custom_missions_add_dir(argv[++i]), mods_cli_imply("custom_missions", true);
         else { usage(); return 2; }
     }
@@ -194,6 +207,8 @@ int main(int argc, char **argv)
     }
     /* the mission loader reads object classes and descriptors from the user's SU25.EXE */
     if (exe_load(data) != 0) fprintf(stderr, "warning: cannot load %s/SU25.EXE; missions will not load\n", data);
+    if (export_world) return custom_missions_export_world(export_world, export_out); /* the mod's map data */
+    if (mission_editor) return custom_missions_editor(!no_open);
     size_t n;
     uint8_t *pal = ea_load("palette.2", &n);
     if (!pal || n < 768) { fprintf(stderr, "palette.2 missing\n"); return 1; }

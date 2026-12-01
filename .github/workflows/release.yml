@@ -84,6 +84,9 @@ jobs:
           cp packaging/README-release.txt "dist/$NAME/README.txt"
           cp README.md "dist/$NAME/README-project.md"
           cp packaging/su25-README.txt "dist/$NAME/su25/PUT-GAME-FILES-HERE.txt"
+          mkdir -p "dist/$NAME/mission-editor" "dist/$NAME/missions-examples" # --mission-editor copies it
+          cp tools/mission-editor/{index.html,editor.css,editor.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
+          cp docs/examples/*.json "dist/$NAME/missions-examples/"
           [ -f LICENSE ] && cp LICENSE "dist/$NAME/licenses/LICENSE"
           cp third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
           cp "$RUNNER_TEMP/sdl-src/LICENSE.txt" "dist/$NAME/licenses/SDL3.txt" 2>/dev/null \
@@ -197,6 +200,9 @@ jobs:
           crlf packaging/README-release-windows.txt "dist/$NAME/README.txt"
           cp README.md "dist/$NAME/README-project.md"
           crlf packaging/su25-README.txt "dist/$NAME/su25/PUT-GAME-FILES-HERE.txt"
+          mkdir -p "dist/$NAME/mission-editor" "dist/$NAME/missions-examples" # --mission-editor copies it
+          cp tools/mission-editor/{index.html,editor.css,editor.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
+          for f in docs/examples/*.json; do crlf "$f" "dist/$NAME/missions-examples/$(basename "$f")"; done
           crlf LICENSE "dist/$NAME/licenses/LICENSE.txt"
           crlf third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
           if [ -f "$RUNNER_TEMP/sdl-src/LICENSE.txt" ]; then crlf "$RUNNER_TEMP/sdl-src/LICENSE.txt" "dist/$NAME/licenses/SDL3.txt"
@@ -266,6 +272,9 @@ jobs:
           crlf packaging/README-release-windows-classic.txt "dist/$NAME/README.txt"
           cp README.md "dist/$NAME/README-project.md"
           crlf packaging/su25-README.txt "dist/$NAME/su25/PUT-GAME-FILES-HERE.txt"
+          mkdir -p "dist/$NAME/mission-editor" "dist/$NAME/missions-examples" # --mission-editor copies it
+          cp tools/mission-editor/{index.html,editor.css,editor.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
+          for f in docs/examples/*.json; do crlf "$f" "dist/$NAME/missions-examples/$(basename "$f")"; done
           crlf LICENSE "dist/$NAME/licenses/LICENSE.txt"
           crlf third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
           # statically linked runtime: the mingw-w64 CRT (libmingwex...) and libgcc

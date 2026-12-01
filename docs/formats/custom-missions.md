@@ -140,6 +140,74 @@ The debrief shows the game's own story of the flight first (how and where you ca
 originals' code `07`), then the text, then the scores, promotion and medals, and the damage report
 (`02 06 02 08 02 09`), as in every original.
 
+## The mission editor
+
+`sturmovik --mission-editor` writes the editor's map data from your own game files and opens the
+editor in your browser:
+
+* the map data (`editor-data.js`): for each campaign world its places, air bases and other
+  airfields, and the footprints of its roads, rivers, lakes, forests, towns, hills and runways
+  (from the world files and the game's models); the object types with their names, kinds (aircraft,
+  helicopter, vehicle, building, scenery) and sides (from `SU25.EXE`); and the 31 original missions
+  as the game builds them, to start from;
+* a copy of the editor next to it, in `mission-editor/` in the config folder, and the
+  `missions/` folder the Custom missions page lists;
+* then it opens `mission-editor/index.html` in the default browser (`xdg-open` through SDL on
+  Linux, the shell on Windows). `--no-open` skips that (tests and CI use it).
+
+`sturmovik --export-world YEAR [OUT]` writes just the map data of one year: to `OUT` (`.js` for the
+form the page loads with a `<script>`, anything else plain JSON), or to standard output.
+
+The editor (`tools/mission-editor/`: `index.html`, `editor.js`, `model.js`, `editor.css`,
+`jsonschema.js`, `schema.js`) is a local page: no server, no network, nothing to build. It works
+in any current browser; it keeps the mission you are working on in the browser's storage between
+sessions.
+
+* **The map**: drag to pan, the wheel to zoom; layers on the left. Places (yellow), air bases (blue
+  squares; the start and landing ringed), other airfields, roads, rivers, lakes, forests and towns.
+  The coordinates under the pointer are world units, as in the file.
+* **Objects**: pick a type in the palette (its colour says enemy or friendly), click the map to place
+  it. Drag to move (an object placed relative to a place or another object keeps that, with a new
+  offset), R / E turn it 15 degrees, Delete removes it. The Objects tab edits the rest: id, type,
+  position, heading, target, friendly, group, difficulty (`min_tier`), slot and variants.
+  Targets have a yellow ring, objects gated by difficulty a dashed outline.
+* **Waypoints**: the Waypoint tool, then click; names, positions and variants in the Waypoints tab.
+* **Objectives**, **Texts** (briefing and debriefing, per variant if you like, with a character
+  count), **Mission** (title, year, variants, start and landing, the world's random objects).
+* **Problems**: the mission checked against the JSON Schema and the references the game checks,
+  live; `--validate-mission` has the last word.
+* **Import markers**: the markers explore mode dropped (`explore-markers.json`); each can become a
+  waypoint or an object.
+* **Import original**: one of the 31 missions as the game made it once (random places as it picked
+  them), its objects, waypoints and texts; the objectives are yours to set.
+* **Save** downloads the file, **Copy JSON** puts it on the clipboard; put it in the `missions`
+  folder. The **Test** tab shows the command lines to fly it (`--custom-mission`), explore its map
+  (`--explore`) and check it (`--validate-mission`).
+
+EA's data is never in the repository or the editor: everything the page shows of the game comes
+from the export of your own files.
+
+`--export-world` / `--mission-editor` data (`window.SU_EDITOR_DATA = {...};` in the `.js` form):
+
+```
+{ "format": 1, "missions_dir": "...", "markers_file": "...", "program": "...",
+  "types": [ {"name": "TRUCK", "type": 66, "kind": "vehicle", "enemy": true}, ... ],
+  "worlds": { "1991": { "bounds": [0, 0, 262144, 262144],
+                        "airbases": [{"name", "x", "z"}], "places": [{"name", "type", "x", "z"}],
+                        "airfields": [{"name", "x", "z"}],
+                        "roads": [[x1, z1, x2, z2], ...], "rivers": [...],
+                        "lakes": [[x, z, x, z, ...], ...], "forests": [...], "towns": [...],
+                        "hills": [...], "runways": [...] }, ... },
+  "originals": [ {"file": "TANKS.S", "menu", "title", "year", "variants",
+                  "objects": [{"type", "x", "z", "heading", "target", "slot", "min_tier", "variants"}],
+                  "waypoints": [...], "briefing": [one per variant], "debriefing": [the overlay's messages]} ] }
+```
+
+Line layers are segments, area layers polygons (the convex hull of the model's footprint), in world
+units after the object's position and heading. The originals are built by the game's own loader
+with seed 1, at tiers 3, 1 and 0 (to find the objects the difficulty gates add) and for each
+variant.
+
 ## Explore mode
 
 `sturmovik --explore FILE.json` flies over a mission's map, `sturmovik --explore 1991` (1992, 1993)

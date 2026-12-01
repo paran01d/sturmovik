@@ -68,6 +68,7 @@ add_executable(sturmovik
     src/mods/modern_display.c
     src/mods/custom_missions.c
     src/mods/cmission.c
+    src/mods/cm_export.c
     src/json.c
     src/hud.c
     src/cockpit.c
@@ -120,4 +121,8 @@ if(WIN32 AND STURMOVIK_BACKEND STREQUAL "sdl")
     endif()
 endif()
 install(TARGETS sturmovik RUNTIME DESTINATION .)
+# the mission editor (a local web page; sturmovik --mission-editor copies it next to its map data)
+install(FILES tools/mission-editor/index.html tools/mission-editor/editor.css tools/mission-editor/editor.js
+    tools/mission-editor/model.js tools/mission-editor/jsonschema.js tools/mission-editor/schema.js
+    DESTINATION mission-editor)
 set_source_files_properties(third_party/nuked-opl3/opl3.c PROPERTIES COMPILE_OPTIONS "-w")
