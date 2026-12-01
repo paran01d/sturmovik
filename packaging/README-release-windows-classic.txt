@@ -50,6 +50,14 @@ Requirements: a Pentium II or later (no SSE needed), Windows 98 SE or later,
 DirectX 5 or later recommended (fullscreen and sound; DirectX 6.1 comes with
 98 SE). Only DLLs that come with Windows are used.
 
+Custom missions (a mod, off by default): mission files in the missions folder
+next to su25.cfg get their own page after the mission list; examples are in
+missions-examples/. "sturmovik --mission-editor" opens the mission editor (a
+local web page, in mission-editor/) with the map from your game files; the
+page needs a current browser (on another computer if need be: copy the
+mission-editor folder from the config folder).
+README-project.md, "Mods", has the details.
+
 Sturmovik is free software under the GNU GPL, version 3 or later
 (licenses\LICENSE.txt). Bundled libraries and runtime notices: licenses\.
 Project page: https://github.com/paran01d/sturmovik

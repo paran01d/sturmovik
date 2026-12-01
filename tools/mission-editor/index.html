@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sturmovik Mission Editor</title>
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<header id="bar">
+  <span class="brand">Sturmovik Mission Editor</span>
+  <button id="b-new" title="A new, empty mission">New</button>
+  <label class="btn" title="Open a mission file (.json)">Open mission<input type="file" id="f-mission" accept=".json,application/json" hidden></label>
+  <label class="btn" title="The map data sturmovik --mission-editor or --export-world wrote (editor-data.js or .json)">Load map data<input type="file" id="f-data" accept=".js,.json" hidden></label>
+  <label class="btn" title="The markers explore mode dropped (explore-markers.json)">Import markers<input type="file" id="f-markers" accept=".json" hidden></label>
+  <select id="s-original" title="Start from an original mission's placements and texts (from your map data)"><option value="">Import original...</option></select>
+  <span class="sep"></span>
+  <button id="b-save" class="primary" title="Download the mission file">Save (download)</button>
+  <button id="b-copy" title="Copy the mission JSON to the clipboard">Copy JSON</button>
+  <span id="status" role="status"></span>
+</header>
+
+<main>
+  <aside id="left">
+    <section>
+      <h2>Place</h2>
+      <div class="modes">
+        <button data-mode="select" class="on" title="Select and drag (Esc)">Select</button>
+        <button data-mode="waypoint" title="Click the map to add a waypoint">Waypoint</button>
+      </div>
+      <input id="pal-filter" type="search" placeholder="Filter types">
+      <div id="palette"><p class="hint">Load your map data to get the object types.</p></div>
+    </section>
+    <section>
+      <h2>Layers</h2>
+      <div id="layers"></div>
+      <label class="row">Show variant <select id="s-variant"><option value="-1">all</option></select></label>
+    </section>
+  </aside>
+
+  <div id="mapwrap">
+    <canvas id="map" tabindex="0" aria-label="World map"></canvas>
+    <div id="coords"></div>
+    <div id="nodata" class="overlay-msg">
+      <h2>No map data yet</h2>
+      <p>Run <code>sturmovik --mission-editor</code>: it writes the map data from your own game files next to a copy of this page and opens it.</p>
+      <p>Or load <code>editor-data.js</code> with <b>Load map data</b> (<code>sturmovik --export-world 1991 FILE</code> writes one).</p>
+    </div>
+  </div>
+
+  <aside id="right">
+    <nav id="tabs">
+      <button data-tab="mission" class="on">Mission</button>
+      <button data-tab="objects">Objects</button>
+      <button data-tab="waypoints">Waypoints</button>
+      <button data-tab="objectives">Objectives</button>
+      <button data-tab="texts">Texts</button>
+      <button data-tab="test">Test</button>
+      <button data-tab="problems">Problems <span id="nprob" class="badge">0</span></button>
+    </nav>
+    <div id="panel"></div>
+  </aside>
+</main>
+
+<textarea id="clip" aria-hidden="true" tabindex="-1"></textarea>
+<script src="jsonschema.js"></script>
+<script src="schema.js"></script>
+<script src="model.js"></script>
+<script src="editor-data.js" onerror="void 0"></script>
+<script src="editor.js"></script>
+</body>
+</html>

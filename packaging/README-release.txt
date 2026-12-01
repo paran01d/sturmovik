@@ -31,6 +31,12 @@ Requirements: Linux x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
 Fedora 36 or later), X11 or Wayland, and ALSA/PulseAudio/PipeWire for sound.
 SDL3 is built in.
 
+Custom missions (a mod, off by default): mission files in the missions folder
+next to su25.cfg get their own page after the mission list; examples are in
+missions-examples/. "sturmovik --mission-editor" opens the mission editor (a
+local web page, in mission-editor/) with the map from your game files.
+README-project.md, "Mods", has the details.
+
 Sturmovik is free software under the GNU GPL, version 3 or later
 (licenses/LICENSE). Bundled libraries: licenses/.
 Project page: https://github.com/paran01d/sturmovik

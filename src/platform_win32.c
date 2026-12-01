@@ -96,6 +96,15 @@ void plat_delay(uint32_t ms)
     Sleep(ms);
 }
 
+/* ShellExecuteA, looked up at run time (shell32.dll: no new import for the classic build) */
+bool plat_open_url(const char *url)
+{
+    typedef HINSTANCE(WINAPI * shellexec_fn)(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT);
+    HMODULE sh = LoadLibraryA("shell32.dll");
+    shellexec_fn f = sh ? (shellexec_fn)(void (*)(void))GetProcAddress(sh, "ShellExecuteA") : NULL;
+    return f && (INT_PTR)f(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL) > 32;
+}
+
 const char *plat_base_path(void)
 {
     static char path[MAX_PATH + 1];

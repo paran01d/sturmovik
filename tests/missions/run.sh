@@ -11,6 +11,10 @@
 #     same flight in an original mission does change it)
 #   - the front end: Custom missions from the mission list, back to its page after the debrief
 #   - explore mode: the AI holds its fire, hits do no harm, M writes markers, the career untouched
+#   - the editor: --export-world, --mission-editor --no-open (never a browser), the editor's model
+#     under node (tests/missions/editor_test.js); with headless Chrome/Chromium (if there is one) a
+#     screenshot and the page driven with the mouse and keys (editor_ui.js): its mission validates
+#     and flies
 # Frames go to $MTEST_DIR (default build/mtest).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -18,7 +22,9 @@ BIN="${BIN:-$ROOT/build/cmake/sturmovik}"
 OUT="${MTEST_DIR:-$ROOT/build/mtest}"
 HERE="$ROOT/tests/missions"
 mkdir -p "$OUT"
-export XDG_CONFIG_HOME="$OUT/xdg" RECOMPLAUNCHER_DATA= # (no player's missions folder)
+# the config folder: RECOMPLAUNCHER_DATA is honoured on every system (also the Windows build under
+# Wine); not the player's missions folder
+export XDG_CONFIG_HOME="$OUT/xdg" RECOMPLAUNCHER_DATA="$OUT/xdg/sturmovik"
 rm -rf "$OUT/xdg"
 fail=0
 ok() { echo "$1 ok${2:+ ($2)}"; }
@@ -189,6 +195,56 @@ else bad explore_no_career "the roster file changed"; fi
 r=$(run --explore 1990 2>&1)
 if [ $? != 0 ] && grep -q "cannot open the file" <<<"$r"; then ok explore_bad_arg; else bad explore_bad_arg "$r"; fi
 
+printf '0 key 5\n100 end\n' > "$OUT/short.txt"
+# ---- the editor's data and the editor (--export-world, --mission-editor --no-open) -------------
+r=$("$BIN" --data "$ROOT/su25" --export-world 1991 "$OUT/w1991.json" 2>&1)
+if [ $? = 0 ] && head -c 20 "$OUT/w1991.json" | grep -q '^{' && grep -q '"1991": {' "$OUT/w1991.json" && ! grep -q '"1992": {' "$OUT/w1991.json"; then
+    ok export_world "$(wc -c < "$OUT/w1991.json") bytes"
+else bad export_world "$r"; fi
+r=$("$BIN" --data "$ROOT/su25" --export-world 1990 2>&1)
+if [ $? = 2 ] && grep -q "a year" <<<"$r"; then ok export_world_bad_year; else bad export_world_bad_year "$r"; fi
+rm -rf "$OUT/xdg/sturmovik/mission-editor"
+r=$("$BIN" --data "$ROOT/su25" --mission-editor --no-open 2>&1)
+ED="$OUT/xdg/sturmovik/mission-editor"
+if [ $? = 0 ] && [ -f "$ED/index.html" ] && [ -f "$ED/editor-data.js" ] && [ -d "$OUT/xdg/sturmovik/missions" ] &&
+   cmp -s "$ED/editor.js" "$ROOT/tools/mission-editor/editor.js" && grep -q "^window.SU_EDITOR_DATA = {" "$ED/editor-data.js"; then
+    ok mission_editor_no_open "the editor and its map data in the config folder; no browser"
+else bad mission_editor_no_open "$r"; fi
+if [ $have_node = 1 ]; then
+    node "$HERE/editor_test.js" "$ED/editor-data.js" "$OUT/xdg/sturmovik/explore-markers.json" || fail=1
+    if node -e 'const M = require(process.argv[1]); const d = M.parseDataFile(require("fs").readFileSync(process.argv[2], "utf8"));
+        if (!d.worlds["1991"] || !d.worlds["1991"].roads.length || d.originals.length !== 11) process.exit(1)' \
+        "$ROOT/tools/mission-editor/model.js" "$OUT/w1991.json"; then ok editor_reads_json_export "1991 alone, 11 originals"
+    else bad editor_reads_json_export "the editor's loader rejects the .json export"; fi
+else
+    echo "editor_* skipped (no node)"
+fi
+# a screenshot of the editor with the truck hunt (headless Chrome or Chromium, a private profile;
+# skipped without one)
+CHROME=$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)
+if [ -n "$CHROME" ] && [ $have_node = 1 ]; then
+    H=$(node -e 'process.stdout.write(encodeURIComponent(JSON.stringify(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")))))' "$TRUCKS")
+    prof=$(mktemp -d)
+    log=$(timeout 60 "$CHROME" --headless=new --disable-gpu --no-first-run --no-default-browser-check --user-data-dir="$prof"         --enable-logging=stderr --v=0 --hide-scrollbars --window-size=1500,900 --screenshot="$OUT/editor.png"         "file://$ED/index.html#tab=objects&sel=0&m=$H" 2>&1)
+    timeout 60 "$CHROME" --headless=new --disable-gpu --no-first-run --no-default-browser-check --user-data-dir="$prof"         --hide-scrollbars --window-size=1500,900 --screenshot="$OUT/editor_world.png" "file://$ED/index.html#fit=world&tab=problems&m=$H" >/dev/null 2>&1
+    rm -rf "$prof"
+    if [ -s "$OUT/editor.png" ] && ! grep -q "CONSOLE.*Uncaught" <<<"$log"; then ok editor_page "screenshot, no script errors"
+    else bad editor_page "$(grep CONSOLE <<<"$log" | head -3)"; fi
+    # the page driven with the mouse and keys (DevTools protocol): a mission made in it, then
+    # checked and flown by the game
+    rm -f "$OUT/ui-mission.json"
+    timeout 120 node "$HERE/editor_ui.js" "$CHROME" "$ED" "$OUT/ui-mission.json" "$OUT/editor_ui.png" || fail=1
+    r=$("$BIN" --data "$ROOT/su25" --validate-mission "$OUT/ui-mission.json" 2>&1)
+    if [[ $? == 0 && "$r" == *": ok: "* ]]; then ok editor_mission_valid; else bad editor_mission_valid "$r"; fi
+    rm -f "$OUT/t.cfg"
+    r=$(SU_MISSION_TRACE=1 run --cfg "$OUT/t.cfg" --custom-mission "$OUT/ui-mission.json" --keys "Enter,Enter,Enter" --flight "$OUT/short.txt" \
+        --shot "$OUT/ui-flight.ppm")
+    if grep -q "objects\[0\] convoy1 = object [0-9]* (target)" <<<"$r" && grep -q "outcome failure" <<<"$r"; then ok editor_mission_flies
+    else bad editor_mission_flies "$(grep -E 'custom:|frontend' <<<"$r" | head -3 | tr '\n' ' ')"; fi
+else
+    echo "editor_page skipped (no headless Chrome/Chromium)"
+fi
+
 # ---- no career change -------------------------------------------------------------------------
 cp "$ROOT/tests/frontend/ranked.cfg" "$OUT/career.cfg"
 before=$(cksum < "$OUT/career.cfg")
@@ -218,4 +274,5 @@ else bad frontend_chain "$(grep -E 'frontend:|outcome' <<<"$r" | tr '\n' ' ')"; 
 
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/list_on.ppm "$OUT"/page.ppm "$OUT"/photo_hud.ppm "$OUT"/debrief_success.ppm \
     "$OUT"/explore_cockpit.ppm "$OUT"/explore_chase.ppm "$KEEP_SHOTS"/
+[ -n "${KEEP_SHOTS:-}" ] && [ -f "$OUT/editor.png" ] && cp "$OUT"/editor.png "$OUT"/editor_world.png "$OUT"/editor_ui.png "$KEEP_SHOTS"/
 exit $fail
