@@ -140,6 +140,34 @@ The debrief shows the game's own story of the flight first (how and where you ca
 originals' code `07`), then the text, then the scores, promotion and medals, and the damage report
 (`02 06 02 08 02 09`), as in every original.
 
+## Explore mode
+
+`sturmovik --explore FILE.json` flies over a mission's map, `sturmovik --explore 1991` (1992, 1993)
+over a campaign world as it is, to look around and note places for missions:
+
+* the flight starts on the runway at once (no briefing, loadout or debrief) and the game ends
+  with it;
+* the player cannot be harmed by hits (the stream carries FREE.S's flag `0x8a`, which also turns
+  the score off) and the enemies do not fire (the AI goes on as if it had: the mod's `hold_fire`);
+  crashing into the ground still ends the flight;
+* the position (x, z), the altitude (units above sea level, about feet) and the compass heading
+  show at the bottom of the 3D view;
+* **M** (the action `explore_marker`) drops a marker: it is appended to `explore-markers.json` in
+  the config folder, which the editor imports (Import markers);
+* the career is not touched: the flight is outside it, nothing is saved.
+
+```json
+{
+  "format": 1,
+  "markers": [
+    {"name": "MARK 1", "year": 1991, "x": 235354, "z": 180919, "alt": 16, "heading": 0, "course": 0}
+  ]
+}
+```
+
+`heading` is an object's heading in degrees (as `objects[].heading`: an object placed with it points
+the way the aircraft did), `course` the compass reading.
+
 ## Limits
 
 Five mission slots, four waypoints (two of them TAKEOFF and LANDING), 256 objects, 16 objectives,

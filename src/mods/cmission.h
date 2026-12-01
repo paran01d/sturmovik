@@ -123,7 +123,10 @@ const cm_world *cm_world_get(int year);
 /* Build the mission's .S stream for the loader (load_scenario_file), at the time the loader asks
  * for it: the world is loaded (g_mis), so places resolve against it; named start/landing air
  * bases and named places are marked used as position mode 2 marks its picks. */
-uint8_t *cm_compile(cmission *m, size_t *len);
+uint8_t *cm_compile(cmission *m, bool explore, size_t *len);
+/* explore mode: the flag FREE.S has (0x8a: no score, the player takes no hits) in the stream.
+ * A mission of nothing but the world of year 0..2 (explore YEAR): */
+void cm_blank(cmission *m, int year);
 /* the number of objects the loader made before the mission file (when it asks for the file) */
 void cm_engine_base(int nobj_before);
 /* after the load: the objective engine for this mission (the overlay's four entries) */

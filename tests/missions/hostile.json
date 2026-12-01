@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "title": "TEST HOSTILE",
+  "menu_name": "Test: Guns at the End of the Runway",
+  "year": 1991,
+  "start": { "airbase": "Brody" },
+  "objects": [
+    { "id": "gun1", "type": "S-60", "near": "start", "dx": 300, "dz": 6000, "target": true },
+    { "id": "gun2", "type": "S-23", "near": "start", "dx": -300, "dz": 6500, "target": true },
+    { "id": "sam", "type": "SA-9 STRELLA SAM", "near": "start", "dx": 0, "dz": 7000, "target": true }
+  ],
+  "objectives": [ { "type": "destroy" } ],
+  "briefing": "Test mission: anti-aircraft guns and a SAM ahead of the runway.",
+  "debriefing": { "success": "Guns silenced.", "failure": "The guns are still there." }
+}

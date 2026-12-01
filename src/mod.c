@@ -98,6 +98,19 @@ int mods_menu_entries(const char **text, const mod **who, int max)
 
 bool mods_menu_open(const mod *m, fe_mission *pick) { return m && m->menu_open && m->menu_open(pick); }
 
+void mods_frame_draw(game_t *g)
+{
+    for (int i = 0; i < NMODS; i++)
+        if (g_on[i] && k_mods[i]->frame_draw) k_mods[i]->frame_draw(g);
+}
+
+bool mods_hold_fire(uint16_t launcher)
+{
+    for (int i = 0; i < NMODS; i++)
+        if (g_on[i] && k_mods[i]->hold_fire && k_mods[i]->hold_fire(launcher)) return true;
+    return false;
+}
+
 void mods_init(void)
 {
     if (!g_cli_seen) memset(g_cli, -1, sizeof g_cli), memset(g_imp, -1, sizeof g_imp), g_cli_seen = true;

@@ -1403,6 +1403,7 @@ static void draw_frame(game_t *g)
         gfx_reset_clip();
         gfx_hline(0, SCREEN_W - 1, SCREEN_H - 1, 0);
     }
+    mods_frame_draw(g); /* port addition: the enabled mods' overlays (mod.h frame_draw) */
 }
 
 /* the AI moved / changed an object: the collision copy and the mission record follow */

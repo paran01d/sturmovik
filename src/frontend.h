@@ -38,6 +38,8 @@ typedef struct {
     char title[48];
     int year;
     bool career;
+    bool fly_only; /* straight into the flight, and out after it: no briefing, map, loadout,
+                    * debrief (explore mode); the default loadout */
 } fe_mission;
 /* go straight to this mission's briefing (the title, roster and lists skipped); after its
  * debrief the briefing comes again, Esc there ends the game */

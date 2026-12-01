@@ -1001,6 +1001,15 @@ int frontend_run(void)
         g_mission_loaded = false;
         st = BRIEFING;
     }
+    if (g_start_pick && g_pick.fly_only) { /* --explore: the flight alone, then the end */
+        if (!ensure_mission()) return 1;
+        init_default_loadout();
+        apply_loadout(true);
+        fprintf(stderr, "frontend: mission '%s' (%s): flying only\n", g_mission_title, g_mission_file);
+        game_run(g_fe_fb);
+        frontend_mission_over();
+        return 0; /* (as when the window is closed: the program ends, status 0) */
+    }
     for (;;) {
         switch (st) {
         case TITLE:
