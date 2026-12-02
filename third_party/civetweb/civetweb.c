@@ -6665,7 +6665,7 @@ mg_read(struct mg_connection *conn, void *buf, size_t len)
 				size_t i;
 				char lenbuf[64];
 				char *end = NULL;
-				unsigned long chunkSize = 0;
+				uint64_t chunkSize = 0;
 
 				for (i = 0; i < (sizeof(lenbuf) - 1); i++) {
 					conn->content_len++;
@@ -6695,7 +6695,7 @@ mg_read(struct mg_connection *conn, void *buf, size_t len)
 					if ((i > 1) && (lenbuf[i] == '\n')
 					    && (lenbuf[i - 1] == '\r')) {
 						lenbuf[i + 1] = 0;
-						chunkSize = strtoul(lenbuf, &end, 16);
+						chunkSize = strtoull(lenbuf, &end, 16);
 						if (chunkSize == 0) {
 							/* regular end of content */
 							conn->is_chunked = 3;
@@ -6762,6 +6762,18 @@ mg_read(struct mg_connection *conn, void *buf, size_t len)
 						conn->is_chunked = 4;
 
 					break;
+				}
+
+				/* The chunk size comes from the peer. A value that does not
+				 * fit into the rest of the int64_t range either overflows
+				 * content_len or, cast to int64_t, makes it negative, which
+				 * mg_read_inner() takes as "read until the connection is
+				 * closed". Parse it as uint64_t: strtoul() saturates at
+				 * ULONG_MAX, which is only 32 bit on some platforms.
+				 * Here content_len == consumed_content >= 0. */
+				if (chunkSize > (uint64_t)(INT64_MAX - conn->content_len)) {
+					conn->is_chunked = 2;
+					return -1;
 				}
 
 				/* append a new chunk */
@@ -7052,6 +7064,7 @@ mg_url_decode(const char *src,
               int is_form_url_encoded)
 {
 	int i, j, a, b;
+
 #define HEXTOI(x) (isdigit(x) ? (x - '0') : (x - 'W'))
 
 	for (i = j = 0; (i < src_len) && (j < (dst_len - 1)); i++, j++) {
@@ -7064,10 +7077,15 @@ mg_url_decode(const char *src,
 			i += 2;
 		} else if (is_form_url_encoded && (src[i] == '+')) {
 			dst[j] = ' ';
+		} else if ((unsigned char)src[i] <= ' ') {
+			dst[j] = '\0'; /* keep dst a valid string on error */
+			return -1;     /* invalid character */
 		} else {
 			dst[j] = src[i];
 		}
 	}
+
+#undef HEXTOI
 
 	dst[j] = '\0'; /* Null-terminate the destination */
 
@@ -10971,12 +10989,17 @@ parse_http_request(char *buf, int len, struct mg_request_info *ri)
 	ri->http_version = buf;
 
 	if (skip_to_end_of_word_and_terminate(&buf, 1) <= 0) {
+		/* The version is not a single word: http_version still points
+		 * into the header buffer, and the error response must not echo
+		 * the request headers that follow it. */
+		ri->http_version = NULL;
 		return -1;
 	}
 
 	/* Check for a valid HTTP version key */
 	if (strncmp(ri->http_version, "HTTP/", 5) != 0) {
 		/* Invalid request */
+		ri->http_version = NULL;
 		return -1;
 	}
 	ri->http_version += 5;
@@ -10990,6 +11013,13 @@ parse_http_request(char *buf, int len, struct mg_request_info *ri)
 	ri->num_headers = parse_http_headers(&buf, ri->http_headers);
 	if (ri->num_headers < 0) {
 		/* Error while parsing headers */
+		return -1;
+	}
+	if ((ri->num_headers == (int)MG_MAX_HEADERS) && (*buf != '\r')
+	    && (*buf != '\n') && (*buf != '\0')) {
+		/* More than MG_MAX_HEADERS headers. Do not silently drop the
+		 * rest: a dropped Content-Length or Transfer-Encoding would
+		 * change the request framing. */
 		return -1;
 	}
 
@@ -15242,7 +15272,6 @@ handle_request(struct mg_connection *conn)
 	/* 12. Directory uris should end with a slash */
 	if (file.stat.is_directory && ((uri_len = (int)strlen(ri->local_uri)) > 0)
 	    && (ri->local_uri[uri_len - 1] != '/')) {
-
 		/* Path + server root */
 		size_t buflen = UTF8_PATH_MAX * 2 + 2;
 		char *new_path;
@@ -15255,12 +15284,26 @@ handle_request(struct mg_connection *conn)
 			mg_send_http_error(conn, 500, "out or memory");
 		} else {
 			mg_get_request_link(conn, new_path, buflen - 1);
-			strcat(new_path, "/");
-			if (ri->query_string) {
-				/* Append ? and query string */
-				strcat(new_path, "?");
-				strcat(new_path, ri->query_string);
+
+			size_t len = strlen(new_path);
+			if (len + 1 < buflen) {
+				new_path[len] = '/';
+				new_path[len + 1] = '\0';
+				len++;
 			}
+
+			if (ri->query_string) {
+				if (len + 1 < buflen) {
+					new_path[len] = '?';
+					new_path[len + 1] = '\0';
+					len++;
+				}
+
+				/* Append with size of space left for query string + null terminator */
+				size_t max_append = buflen - len - 1;
+				strncat(new_path, ri->query_string, max_append);
+			}
+
 			mg_send_http_redirect(conn, new_path, 301);
 			mg_free(new_path);
 		}
@@ -16021,7 +16064,7 @@ set_ports_option(struct mg_context *phys_ctx)
 			mg_cry_ctx_internal(phys_ctx, "%s", "Out of memory");
 			closesocket(so.sock);
 			so.sock = INVALID_SOCKET;
-			mg_free(ptr);
+			phys_ctx->listening_sockets = ptr;
 			continue;
 		}
 
@@ -16178,7 +16221,7 @@ log_access(const struct mg_connection *conn)
 		            ri->request_uri ? ri->request_uri : "-",
 		            ri->query_string ? "?" : "",
 		            ri->query_string ? ri->query_string : "",
-		            ri->http_version,
+		            ri->http_version ? ri->http_version : "-",
 		            conn->status_code,
 		            conn->num_bytes_sent,
 		            referer,
@@ -18415,6 +18458,19 @@ get_uri_type(const char *uri)
 	 * and % encoded symbols.
 	 */
 	for (i = 0; uri[i] != 0; i++) {
+		/* Check for CRLF injection attempts */
+		if (uri[i] == '%') {
+			if (uri[i+1] == '0' && (uri[i+2] == 'd' || uri[i+2] == 'D')) {
+				/* Found %0d (CR) */
+				DEBUG_TRACE("CRLF injection attempt detected: %s\r\n", uri);
+				return 0;
+			}
+			if (uri[i+1] == '0' && (uri[i+2] == 'a' || uri[i+2] == 'A')) {
+				/* Found %0a (LF) */
+				DEBUG_TRACE("CRLF injection attempt detected: %s\r\n", uri);
+				return 0;
+			}
+		}
 		if (uri[i] < 33) {
 			/* control characters and spaces are invalid */
 			return 0;
@@ -18692,7 +18748,12 @@ get_request(struct mg_connection *conn, char *ebuf, size_t ebuf_len, int *err)
 	                      "Transfer-Encoding"))
 	     != NULL)
 	    && mg_strcasecmp(cl, "identity")) {
-		if (mg_strcasecmp(cl, "chunked")) {
+		/* Content-Length with Transfer-Encoding is ambiguous (RFC 7230 3.3.3) */
+		if (mg_strcasecmp(cl, "chunked")
+		    || (get_header(conn->request_info.http_headers,
+		                   conn->request_info.num_headers,
+		                   "Content-Length")
+		        != NULL)) {
 			mg_snprintf(conn,
 			            NULL, /* No truncation check for ebuf */
 			            ebuf,
@@ -19509,14 +19570,16 @@ process_new_connection(struct mg_connection *conn)
 		             && ((conn->is_chunked == 4)
 		                 || (!conn->is_chunked
 		                     && ((conn->consumed_content == conn->content_len)
-		                         || ((conn->request_len + conn->content_len)
-		                             <= conn->data_len))))
+		                         || (conn->content_len
+		                             <= (int64_t)(conn->data_len
+		                                          - conn->request_len)))))
 		             && (conn->protocol_type == PROTOCOL_TYPE_HTTP1);
 
 		if (keep_alive) {
 			/* Discard all buffered data for this request */
 			discard_len =
-			    ((conn->request_len + conn->content_len) < conn->data_len)
+			    (conn->content_len
+			     < (int64_t)(conn->data_len - conn->request_len))
 			        ? (int)(conn->request_len + conn->content_len)
 			        : conn->data_len;
 			conn->data_len -= discard_len;

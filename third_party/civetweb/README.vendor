@@ -1,14 +1,48 @@
-CivetWeb 1.16, unmodified.
+CivetWeb 1.16 with security patches.
 
 Release: v1.16 (commit d7ba35bbb649209c66e582d5a0244ba988a15159), 2023-04-10
 URL:     https://github.com/civetweb/civetweb/archive/refs/tags/v1.16.tar.gz
-sha256:  f0e471c1bf4e7804a6cfb41ea9d13e7d623b2bcc7bc1e2a4dd54951a24d60285
+sha256:  f0e471c1bf4e7804a6cfb41ea9d13e7d623b2bcc7bc1e2a4dd54951a24d60285 (GitHub lists no digest for it)
 Licence: MIT (LICENSE.md)
 
 Files: src/civetweb.c, the src/*.inl it includes with our options, include/civetweb.h, LICENSE.md and
 CREDITS.md. Left out: TLS, HTTP/2, zlib, Lua and Duktape parts, timers, the C++ wrapper, the
 stand-alone server.
 
+To make them again: unpack v1.16 and apply patches/*.patch in order (patch -p1 --binary, in the
+release's folder). tests/civetweb/run.sh takes them off again and compares with SHA256SUMS-v1.16.
+
+Patches (upstream commits and pull requests of github.com/civetweb/civetweb, each read before use)
+01 76e222bc        CVE-2025-55763: heap overflow when a folder's address is redirected
+02 d5321963        tidies 01
+03 782e189         CVE-2025-9648: endless loop on a NUL byte in a form (without the copyright-year lines)
+04 220a55eca       match.inl: reads one byte past a pattern
+05 a91d8caf6       refuses %0d and %0a in an address (put in by hand: the same place)
+06 588860e30 + PR 1441  refuses Transfer-Encoding with Content-Length. The commit does not compile;
+                   PR 1441 repairs it. Written by hand for v1.16, with the same effect
+07 PR 1396         set_ports_option: use after free when memory runs out (only this part of the PR)
+08 PR 1411         forms: length underflow (out-of-bounds read) and an endless loop
+09 PR 1448         refuses requests with too many headers instead of dropping some
+10 PR 1449         chunk sizes too big for the counter. Reachable without the key: after refusing a
+                   chunked request CivetWeb reads the rest of it
+11 PR 1457         error answers repeated bytes of the request
+12 PR 1461         overflow in the Content-Length sum (keep-alive, which we switch off)
+13 PR 1469         keeps the output of mg_url_decode a valid string after 03
+The PRs were open, not merged, on 2026-12-02.
+
+Security reports that do not touch what we build
+CVE-2026-5789      main.c, the stand-alone Windows server's service path (3c0fb6ad): not here
+CVE-2026-29035, d110e8731, PRs 1458 1460  websockets: USE_WEBSOCKET is off
+CVE-2026-124040, CVE-2026-135690, PRs 1475 1437 1409  HTTP/2: not here
+PRs 1451 1462 1466 1459  CGI, Lua, Duktape: off or not here
+PRs 1463 1468      password files, WebDAV: need a document root, which is never set (NO_FILES)
+PR 1430, 1443      protect_uri, access lists: not used
+PR 1467            mg_get_cookie: not called
+ee8e08cc4, c8bdc706b  form preambles: 1.16 has no such code
+PRs 1440 1470      data race on the stop flag at shutdown: not a security bug; not taken
+CVE-2018-12684, CVE-2019-3821, CVE-2020-27304  fixed before 1.16
+
 Built (CMakeLists.txt) with NO_SSL, NO_CGI, NO_FILES and NO_CACHING; not in the classic Win98/XP
-build. Only the mission editor's server (src/mods/cm_server.c) uses it. Its request handlers
-cover every path, and CivetWeb's own file serving is compiled out.
+build. Only the mission editor's server (src/mods/cm_server.c) uses it. Its request handlers cover
+every path, and CivetWeb's own file serving (the code of CVE-2025-55763) is compiled out. The form
+code is compiled but never called.

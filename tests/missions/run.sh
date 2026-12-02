@@ -359,6 +359,15 @@ elif serve --no-open --missions-dir "$MD"; then
     for fd in "${idle[@]}"; do exec {fd}>&-; done
     if [ "$CODE" = 200 ] && [ ${#idle[@]} = 20 ] && [ $(((t1 - t0) / 1000000)) -lt 3000 ]; then ok server_idle_connections "20 of them"
     else bad server_idle_connections "$CODE after $(((t1 - t0) / 1000000)) ms"; fi
+    # clients that ask for much and never read don't hold up the others
+    slow=()
+    for _ in $(seq 8); do
+        exec {fd}<>"/dev/tcp/127.0.0.1/$PORT" && slow+=("$fd")
+        printf 'GET /api/world/1991 HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nX-Editor-Key: %s\r\n\r\n' "$PORT" "$KEY" >&$fd
+    done
+    t0=$(date +%s%N); call GET missions; t1=$(date +%s%N)
+    for fd in "${slow[@]}"; do exec {fd}>&-; done
+    if [ "$CODE" = 200 ] && [ $(((t1 - t0) / 1000000)) -lt 3000 ]; then ok server_slow_readers; else bad server_slow_readers "$CODE after $(((t1 - t0) / 1000000)) ms"; fi
     # a body that stops half way is never saved
     exec 9<>"/dev/tcp/127.0.0.1/$PORT"
     printf 'PUT /api/missions/half HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nX-Editor-Key: %s\r\nContent-Length: 100\r\n\r\n{"a"' "$PORT" "$KEY" >&9
@@ -402,6 +411,10 @@ elif serve --no-open --missions-dir "$MD"; then
         call DELETE markers; want server_markers_link 403
         mv -f "$OUT/real-markers.json" "$mf"
     fi
+    cp "$OUT/big.txt" "$mf" # (over 1 MB)
+    call DELETE markers
+    if [ "$CODE" = 200 ] && [ ! -e "$mf" ]; then ok server_markers_big; else bad server_markers_big "$CODE"; fi
+    cp "$OUT/markers.json" "$mf"
     call DELETE markers; want server_markers_clear 200
     [ ! -e "$mf" ] && ok server_markers_cleared || bad server_markers_cleared "still there"
     call GET markers; want server_markers_none 200 '"markers": []'
