@@ -18,6 +18,10 @@ static int g_win_w, g_win_h;
 static bool g_fullscreen;
 static int g_tex_w = SCREEN_W, g_tex_h = SCREEN_H; /* current texture / logical presentation */
 
+static bool g_mouse_on;
+static float g_mouse_x, g_mouse_y; /* movement since the last plat_mouse_read */
+static int g_mouse_l, g_mouse_r;   /* presses */
+
 static void pad_open_first(void);
 static bool pad_device_event(const SDL_Event *e);
 static int pad_event_code(const SDL_Event *e, bool menu);
@@ -179,6 +183,7 @@ static bool drop_repeat(const SDL_KeyboardEvent *k)
 
 bool plat_poll(int *key_out)
 {
+    if (g_mouse_on) plat_mouse_release();
     SDL_Event e;
     *key_out = 0;
     while (SDL_PollEvent(&e)) {
@@ -207,6 +212,7 @@ static int dos_code(SDL_Keycode k, SDL_Keymod mod)
 
 bool plat_poll_dos(int *key_out)
 {
+    if (g_mouse_on) plat_mouse_release();
     SDL_Event e;
     *key_out = 0;
     while (SDL_PollEvent(&e)) {
@@ -336,7 +342,43 @@ static bool pad_device_event(const SDL_Event *e)
     }
 }
 
-void plat_set_pad_menu(bool menu) { g_pad_menu = menu; g_menu_axis = 0; }
+void plat_set_pad_menu(bool menu)
+{
+    g_pad_menu = menu;
+    g_menu_axis = 0;
+    if (menu) plat_mouse_release();
+}
+
+void plat_mouse_release(void)
+{
+    if (g_mouse_on && g_win) SDL_SetWindowRelativeMouseMode(g_win, false);
+    g_mouse_on = false;
+    g_mouse_x = g_mouse_y = 0;
+    g_mouse_l = g_mouse_r = 0;
+}
+
+void plat_mouse_read(int *dx, int *dy, int *left, int *right)
+{
+    *dx = *dy = *left = *right = 0;
+    if (g_headless || !g_win) return;
+    if (!g_mouse_on) {
+        plat_mouse_release();
+        g_mouse_on = SDL_SetWindowRelativeMouseMode(g_win, true);
+        return;
+    }
+    *dx = (int)g_mouse_x, *dy = (int)g_mouse_y;
+    g_mouse_x -= (float)*dx, g_mouse_y -= (float)*dy;
+    *left = g_mouse_l, *right = g_mouse_r;
+    g_mouse_l = g_mouse_r = 0;
+}
+
+static void mouse_event(const SDL_Event *e)
+{
+    if (!g_mouse_on) return;
+    if (e->type == SDL_EVENT_MOUSE_MOTION) g_mouse_x += e->motion.xrel, g_mouse_y += e->motion.yrel;
+    else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_LEFT) g_mouse_l++;
+    else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) g_mouse_r++;
+}
 
 /* menu layout: d-pad / left stick = arrows, A/Start = Enter, B/Back = Esc,
  * shoulders = PgUp/PgDn, Y = 'y' (yes in prompts), X = 'n' */
@@ -416,6 +458,7 @@ bool plat_poll_game(int *key_out)
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) return false;
         if (pad_device_event(&e) || window_hotkey(&e)) continue;
+        mouse_event(&e);
         if (e.type == SDL_EVENT_KEY_DOWN) {
             if (!drop_repeat(&e.key)) *key_out = g_pad_menu ? game_code(&e.key) : flight_key(&e.key);
         } else {

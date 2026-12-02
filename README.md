@@ -77,6 +77,7 @@ Options the original does not have live in `$XDG_CONFIG_HOME/sturmovik/settings.
 | `[keyboard]` | in-flight key for every action (below) |
 | `[gamepad]` | in-flight buttons, stick/look axes, inversion, dead zones, response curve, throttle mode |
 | `[joystick]` | the same for a plain joystick / flight stick (buttons `joy0`, `joy1`, ...; axes by number) |
+| `[mouse]` | `sensitivity` for flying with the mouse (below) |
 | `[video]` | display options (renderer) |
 | `[sound]` | `hardware = auto\|on\|off`: real OPL / PC speaker, classic Windows build only (below) |
 | `[mods]` | each mod on or off (see "Mods"; the readable save copy, once `[save] text_copy`, is the `save_text` mod) |
@@ -223,6 +224,8 @@ Take-off: `5` for full power, wait for speed, tap Down twice to rotate, `g` to r
 | `--window WxH`, `--fullscreen` | window size / fullscreen (the core's: they work with the mod off too) |
 
 **F11** in flight (the mod's key, action `display_toggle`) switches between the modern and the original display; **Alt+Enter** (any screen) switches between a window and fullscreen. The same settings can be kept in `$XDG_CONFIG_HOME/sturmovik/modern.cfg` (default `~/.config/sturmovik/modern.cfg`; Windows `%APPDATA%\sturmovik\modern.cfg`), one `key = value` per line: `modern = 1` (the preset), `res`, `aspect`, `view_dist`, `interp`, `window` (e.g. `1600x900`), `fullscreen`; command-line options override it. It is read only while the mod is on (its `window` and `fullscreen` keys too). The file is read only when playing, never by headless/scripted runs, which use only the options given on their command line. `--view` (the world viewer) takes the same options. Headless screenshots with modern options are the composited hi-res frame (e.g. 1278×600 for `--res 3 --aspect 16:9`).
+
+**Mouse.** As in the original: Esc in flight, CONTROL, Mouse (or Hi Res Mouse, half as sensitive). Moving it moves the stick (the small box on the HUD), the left button fires, the right button takes the next target, keypad 5 centres the stick. The choice is saved with the game's other options. The window keeps the mouse while you fly; Esc, pause and the map let it go. If it is too quick, lower `[mouse] sensitivity` in settings.ini. The original's menus do not use the mouse.
 
 A flight stick works too: axes 0/1 are the stick, a throttle lever (axis 2, or 3 with a twist rudder) sets the throttle, and the buttons are fire, next target, gear, brakes, weapon −/+, airbrake, waypoint (all of it, and the pad layout above, can be changed under `[gamepad]` / `[joystick]` in the settings). With several controllers connected, pick one with `SU25_PAD=<part of its name>`.
 

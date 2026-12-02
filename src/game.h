@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "mouse.h"
 #include "fm.h"
 #include "platform.h"
 #include "render.h"
@@ -34,7 +35,7 @@ enum {
 };
 
 /* control devices DS:d956 */
-enum { CTRL_JOYSTICK = 1, CTRL_KEYBOARD = 2, CTRL_MOUSE = 3 };
+enum { CTRL_JOYSTICK = 1, CTRL_KEYBOARD = 2, CTRL_MOUSE = 3, CTRL_HIRES_MOUSE = 4 };
 
 typedef struct {
     framebuffer *fb;
@@ -51,6 +52,7 @@ typedef struct {
     /* --- controls --- */
     int control;             /* DS:d956 */
     int16_t stick_x, stick_y;/* DS:d95c / d95e (+-110) */
+    mouse_stick mouse;       /* control 3 / 4 */
     uint8_t input_suppress;  /* DS:d957 */
     /* --- clock (game_clock_tick 1068:ae28) --- */
     uint32_t clock;          /* DS:e67f (+e681): 1/256 s */
@@ -113,6 +115,7 @@ extern game_t g_game;
  * Enter Esc BS Space Up Down Left Right Home End PgUp PgDn F1..F10 sF4 sF5 sF6 CtrlQ CtrlP...),
  * "FRAME stick X Y", "FRAME shot FILE.ppm", "FRAME end" (stop: like Ctrl-Q); test aids: "FRAME place DX DZ HDG"
  * (park at the start + DX, DZ units), "FRAME launch ID DEF" (object ID fires weapon DEF (hex) at the player),
+ * "FRAME mouse DX DY" / "FRAME click LEFT RIGHT" (mouse counts over one frame, button presses),
  * "FRAME lever PCT" (an absolute throttle axis moved to PCT %, as with [gamepad] throttle = absolute). */
 typedef struct {
     const char *script;      /* flight script file (NULL: interactive) */
@@ -131,6 +134,7 @@ bool game_run(framebuffer *fb);
 /* for the menu (menu.c): blocking key (headless: the next scripted key), view change
  * (set_view_mode 1068:1593), key queue (1068:dc88), zoom (+1 in, -1 out) */
 int game_wait_key(game_t *g);
+void game_set_control(game_t *g, int dev); /* set_control_device 2ea2:0a51 (DS:d956 values) */
 void game_set_view(game_t *g, int mode);
 void game_key_push(int key);
 void game_zoom(game_t *g, int dir);

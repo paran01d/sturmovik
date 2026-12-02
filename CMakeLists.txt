@@ -33,6 +33,7 @@ add_executable(sturmovik
     src/gfx.c
     src/text.c
     src/input.c
+    src/mouse.c
     src/settings.c
     src/controls.c
     src/savetext.c
