@@ -37,6 +37,8 @@
   let saved = "";  /* its text as last saved or opened */
   let missions = [];
   let dirty = false;
+  let typing = false; /* text in a field that has not been taken over yet (fields commit on leaving) */
+  let pressing = false; /* the mouse is down on the list: rebuilding it now would lose the click */
   let busy = false;
   let offered = "";  /* the markers last seen, as text */
   let newMarkers = [];
@@ -48,15 +50,27 @@
 
   /* ---- unsaved changes, live validation ---- */
   let timer = 0, seq = 0;
+  function keep() { /* unsaved work survives a crash of the tab: offered again by start() */
+    try {
+      if (dirty && file) localStorage.setItem("su_served_draft", JSON.stringify({ name: file.name, etag: file.etag, text: text() }));
+      else localStorage.removeItem("su_served_draft");
+    } catch (e) { /* no storage */ }
+  }
+  function commit() { /* an edit still in its field */
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    typing = false;
+  }
   function onChange() {
+    typing = false;
     dirty = text() !== saved || !file || !file.etag;
     title();
+    keep();
     clearTimeout(timer);
     timer = setTimeout(validate, 500);
   }
   function title() {
     $("sv-file").textContent = file ? file.name : "";
-    $("sv-dot").hidden = !dirty;
+    $("sv-dot").hidden = !dirty && !typing;
     document.title = (dirty ? "* " : "") + (file ? file.name + " - " : "") + "Sturmovik Mission Editor";
     list();
   }
@@ -72,6 +86,7 @@
 
   /* ---- the missions sidebar ---- */
   function list() {
+    if (pressing) return; /* (built again when the mouse is up) */
     const ul = $("sv-list");
     ul.textContent = "";
     for (const m of missions) {
@@ -96,8 +111,27 @@
     list();
   }
 
-  const leave = () => !dirty || confirm((file ? file.name : "The mission") + " has unsaved changes. Discard them?");
+  const leave = () => commit() || !dirty || confirm((file ? file.name : "The mission") + " has unsaved changes. Discard them?");
+  /* what the panels and the map rely on; throws on anything else, before anything is changed */
+  function checkShape(m) {
+    const obj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+    const no = (w) => { throw new Error("cannot be shown here (" + w + " has the wrong form): edit it as text"); };
+    if (!obj(m)) no("the file");
+    for (const k of ["objects", "waypoints", "objectives"]) {
+      if (m[k] === undefined) continue;
+      if (!Array.isArray(m[k]) || !m[k].every(obj)) no(k);
+      for (const i of m[k]) if ((i.variants !== undefined && !Array.isArray(i.variants)) || (i.pickup !== undefined && !obj(i.pickup))) no(k);
+    }
+    for (const k of ["start", "landing"]) if (m[k] !== undefined && !obj(m[k])) no(k);
+    const texts = (d) => obj(d) && ["success", "partial", "failure"].every((k) => d[k] === undefined || typeof d[k] === "string");
+    const b = m.briefing, d = m.debriefing;
+    if (b !== undefined && typeof b !== "string" && !(Array.isArray(b) && b.every((t) => typeof t === "string"))) no("briefing");
+    if (d !== undefined && !texts(d) && !(Array.isArray(d) && d.length && d.every(texts))) no("debriefing");
+    M.formatMission(m);
+    M.checkMission(m, S.data, window.MISSION_SCHEMA);
+  }
   function show(m, f) {
+    checkShape(m);
     m.objectives = m.objectives || []; /* (the panels fill these in) */
     m.debriefing = m.debriefing || {};
     file = f;
@@ -113,9 +147,8 @@
     const r = await api("GET", url(name));
     if (text() !== before && !leave()) return; /* edited while it loaded */
     let m;
-    try { m = JSON.parse(r.text); } catch (e) { throw new Error(name + " is not JSON: " + e.message); }
-    if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error(name + " is not a mission");
-    show(m, { name: r.name, etag: r.etag });
+    try { m = JSON.parse(r.text.replace(/^\ufeff/, "")); } catch (e) { throw new Error(name + " is not JSON: " + e.message); }
+    try { show(m, { name: r.name, etag: r.etag }); } catch (e) { throw new Error(name + " " + e.message); }
     E.status("opened " + name, "good");
   }
   function askName(what, proposal) {
@@ -142,30 +175,37 @@
     if (!file) return;
     const name = askName("Name of the copy", freeName(file.name.replace(/\.json$/, "").slice(0, 50) + " copy").replace(/\.json$/, ""));
     if (!name) return;
-    const r = await api("PUT", url(name), text(), { "If-None-Match": "*" });
-    show(JSON.parse(text()), { name, etag: r.etag });
+    commit();
+    const t = text(), f = file;
+    const r = await api("PUT", url(name), t, { "If-None-Match": "*" });
+    if (file === f) { /* the copy is the open mission now, with what was edited meanwhile as unsaved changes */
+      file = { name, etag: r.etag };
+      saved = t;
+      S.filename = name;
+      onChange();
+    }
     await refresh();
     E.status("copied to " + name, "good");
   }
   async function remove() {
     if (!file || !confirm("Delete " + file.name + "? This cannot be undone.")) return;
-    if (file.etag) {
-      try { await api("DELETE", url(file.name), undefined, { "If-Match": file.etag }); } catch (e) {
+    const f = file, gone = f.name;
+    if (f.etag) {
+      try { await api("DELETE", url(f.name), undefined, { "If-Match": f.etag }); } catch (e) {
         if (e.code !== 409 || !e.data.exists) { if (e.code !== 404 && e.code !== 409) throw e; }
-        else if (!confirm(file.name + " changed on disk since you opened it. Delete it anyway?")) return;
-        else await api("DELETE", url(file.name), undefined, { "If-Match": e.data.etag });
+        else if (!confirm(f.name + " changed on disk since you opened it. Delete it anyway?")) return;
+        else await api("DELETE", url(f.name), undefined, { "If-Match": e.data.etag });
       }
     }
-    const gone = file.name;
     await refresh();
-    show(M.newMission(S.m.year), { name: freeName("my mission"), etag: null });
+    if (file === f) show(M.newMission(S.m.year), { name: freeName("my mission"), etag: null });
     E.status("deleted " + gone, "good");
   }
 
   /* ---- saving ---- */
   async function save() {
     if (busy || stopped) return false;
-    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); /* an edit still in its field */
+    commit();
     busy = true;
     try {
       if (!file) file = { name: freeName(S.filename), etag: null };
@@ -185,6 +225,7 @@
         saved = t;
         dirty = text() !== saved;
         title();
+        keep();
       }
       E.status("saved " + f.name + (r.valid ? "" : " (not flyable yet: " + r.messages[0].text + ")"), r.valid ? "good" : "bad");
       await refresh();
@@ -194,7 +235,8 @@
 
   /* ---- fly, explore ---- */
   async function run(mode) {
-    if (dirty && !(await save())) return;
+    commit();
+    if ((dirty || !file || !file.etag) && !(await save())) return;
     if (!file) return;
     const r = await api("POST", "run", JSON.stringify({ mode, mission: file.name }));
     E.status((mode === "fly" ? "flying " : "exploring ") + file.name + " (game " + r.pid + ")", "good");
@@ -230,7 +272,8 @@
   async function close() {
     if (!leave()) return;
     stopped = true;
-    dirty = false;
+    dirty = typing = false;
+    keep();
     try { await api("POST", "shutdown", ""); } catch (e) { if (e.code) { stopped = false; throw e; } /* else: gone already */ }
     document.body.textContent = "";
     document.body.append(el("div", { class: "overlay-msg", id: "sv-closed" }, el("h2", {}, "The mission editor has stopped"), el("p", {}, "You can close this tab.")));
@@ -268,22 +311,42 @@
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); E.server.save(); }
     });
-    window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+    window.addEventListener("beforeunload", (e) => { if (dirty || typing) { e.preventDefault(); e.returnValue = ""; } });
+    $("panel").addEventListener("input", (e) => { if (e.target.matches("textarea, input:not([type=checkbox])")) { typing = true; title(); } });
+    $("sv-list").addEventListener("mousedown", () => { pressing = true; });
+    window.addEventListener("mouseup", () => { if (pressing) setTimeout(() => { pressing = false; list(); }, 0); });
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem("su_served_draft")); } catch (e) { /* none */ }
     E.setData(d);
     await refresh();
     const last = missions.filter((m) => m.editable).sort((a, b) => b.mtime - a.mtime)[0];
     E.onChange.push(onChange);
-    if (location.hash.includes("m=")) show(S.m, { name: freeName(S.filename), etag: null });
+    let restored = false;
+    if (draft && draft.name && draft.text && confirm(draft.name + " has unsaved changes from before. Bring them back?")) {
+      try {
+        show(JSON.parse(draft.text), { name: draft.name, etag: draft.etag });
+        saved = ""; /* (not what is on disk) */
+        onChange();
+        restored = true;
+        E.status("unsaved changes of " + draft.name + " are back", "good");
+      } catch (e) { say(e); }
+    }
+    if (restored) { /* as it was */ } else if (location.hash.includes("m=")) show(S.m, { name: freeName(S.filename), etag: null });
     else {
       show(M.newMission(1991), { name: freeName("my mission"), etag: null });
       dirty = false;
+      title();
+      keep();
       if (last) await guard(() => openMission(last.name))();
     }
-    let down = false;
+    let down = false, markerError = "";
     const tick = async () => {
       if (stopped) return;
       if (!document.hidden) {
-        try { await pollMarkers(); await refresh(); if (down) { down = false; E.status("connected again", "good"); } } catch (e) {
+        try { await pollMarkers(); } catch (e) { /* a broken markers file must not stop the list */
+          if (e.code && e.message !== markerError) { markerError = e.message; say(e); }
+        }
+        try { await refresh(); if (down) { down = false; E.status("connected again", "good"); } } catch (e) {
           if (!e.code && !down) { down = true; E.status("the game's editor server has stopped: Copy JSON keeps your work", "bad"); }
         }
       }

@@ -27,6 +27,8 @@ editor starts get them too).
   The editor goes on meanwhile, and closing it leaves those games running.
 - **Explore markers** (M in explore mode) are offered for import within a few seconds; Clear deletes
   the markers file.
+- If the tab crashes, unsaved changes are offered again the next time the address is opened. A file
+  that is not UTF-8, or whose parts have the wrong form, is not opened, so saving can't damage it.
 - **Open mission / Import original** bring a mission in under a free name, unsaved until you save it.
 - **Close editor** or Ctrl+C in the terminal stops the server; a second Ctrl+C ends it at once.
 
@@ -71,10 +73,10 @@ The server can write files and start the game, so on a shared machine:
   checked after percent-decoding, always in the missions folder. Symbolic links there are neither
   read, written, deleted nor flown through the API.
 - The page's files are a fixed list; nothing else is served. Bodies are capped at 1 MB, heads at
-  16 KB, 10 s for a silent connection, 40 threads. The game is started without a shell.
+  16 KB, 5 s for a silent connection. The game is started without a shell.
 - HTTP itself is CivetWeb 1.16 (MIT, unmodified, `third_party/civetweb/`), built without TLS, CGI and
-  file serving. Our callback answers every request first, so its file, directory and form code is
-  never reached.
+  file serving. Our handlers answer every path, so its file and form code is not used. It has 40 threads,
+  because a browser's silent spare connections each hold one until the 5 s timeout.
 
 Not covered: programs run by the same user (they can read the folder anyway).
 
@@ -87,4 +89,4 @@ request and sending its answer runs under one lock), `src/proc.c` (random bytes,
 
 Test aids: `--headless` makes the games it starts headless; `SU_OPEN_TRACE=1` prints `open-url: URL`
 instead of opening a browser. `tests/missions/run.sh` drives the API with curl and the page in
-headless Chrome (`editor_server_ui.js`).
+headless Chrome (`editor_server_ui.js`; `editor_findings.js`: the ways unsaved work could be lost).

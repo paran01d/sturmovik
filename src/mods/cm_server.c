@@ -1,7 +1,7 @@
 /* The mission editor's web server (cm_server.h; the API and the security model are in
  * docs/mission-editor.md), on CivetWeb (third_party/civetweb): it does the sockets, the threads and
- * HTTP; every request comes to on_request before CivetWeb looks for files of its own (it is built
- * without them).
+ * HTTP; its request handlers for /api/ and for everything else are both on_request, and it is built
+ * without serving files of its own.
  *
  * CivetWeb runs on_request on its worker threads. The request's body is read and the answer is sent
  * without the lock; everything in between (dispatch: the game's code, the files, g_games, the caches)
@@ -87,14 +87,30 @@ static void sb_fmt(sbuf *b, const char *fmt, ...)
     va_end(ap);
     sb_put(b, t);
 }
+static bool is_utf8(const char *p, size_t n)
+{
+    const unsigned char *s = (const unsigned char *)p;
+    for (size_t i = 0; i < n;) {
+        int k = s[i] < 0x80 ? 0 : s[i] >= 0xc2 && s[i] < 0xe0 ? 1 : (s[i] & 0xf0) == 0xe0 ? 2 : s[i] >= 0xf0 && s[i] < 0xf5 ? 3 : -1;
+        if (k < 0 || i + (size_t)k >= n) return false;
+        for (int j = 1; j <= k; j++)
+            if ((s[i + (size_t)j] & 0xc0) != 0x80) return false;
+        if ((s[i] == 0xe0 && s[i + 1] < 0xa0) || (s[i] == 0xed && s[i + 1] > 0x9f) || (s[i] == 0xf0 && s[i + 1] < 0x90) ||
+            (s[i] == 0xf4 && s[i + 1] > 0x8f)) return false;
+        i += (size_t)k + 1;
+    }
+    return true;
+}
 static void sb_jstr(sbuf *b, const char *s, size_t n)
 {
+    bool utf8 = is_utf8(s, n); /* (a message may quote bytes of a file that is not) */
     sb_put(b, "\"");
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)s[i];
         if (c == '"' || c == '\\') sb_fmt(b, "\\%c", c);
         else if (c < 0x20) sb_fmt(b, "\\u%04x", c);
-        else sb_add(b, &c, 1); /* (UTF-8 as it is) */
+        else if (c >= 0x80 && !utf8) sb_put(b, "?");
+        else sb_add(b, &c, 1);
     }
     sb_put(b, "\"");
 }
@@ -264,6 +280,8 @@ static bool write_atomic(const char *path, const char *p, size_t n)
     FILE *f = fopen(tmp, "wbx");
 #else
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    struct stat st; /* the file keeps its permissions */
+    if (fd >= 0 && lstat(path, &st) == 0 && S_ISREG(st.st_mode) && fchmod(fd, st.st_mode & 0777) != 0) close(fd), remove(tmp), fd = -1;
     FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL;
 #endif
     if (!f) return false;
@@ -398,7 +416,9 @@ static void api_get(answer *s, const char *name)
     sbuf t = {0}, b = {0};
     mission_path(path, sizeof path, name);
     int k = read_file(path, MAX_BODY, &t, &mtime);
-    if (k == 1) {
+    if (k == 1 && !is_utf8(t.p, t.n)) { /* the browser would replace those bytes, and saving would keep that */
+        fail(s, 403, "not UTF-8 text: convert the file first");
+    } else if (k == 1) {
         put_version(&b, name, t.p, t.n, mtime);
         sb_put(&b, ", \"text\": ");
         sb_jstr(&b, t.p, t.n);
@@ -507,8 +527,9 @@ static void api_markers(answer *s, bool clear)
     int k = read_file(g_o->markers, MAX_BODY, &t, &mtime);
     if (clear) {
         free(t.p);
-        if (k == 1) remove(g_o->markers);
-        reply_text(s, "{\"cleared\": true}\n");
+        int kind = file_kind(g_o->markers, &mtime);
+        if (kind < 0 || (kind && remove(g_o->markers) != 0)) fail(s, 403, "the markers file cannot be deleted (links are left alone)");
+        else reply_text(s, "{\"cleared\": true}\n");
         return;
     }
     /* the game may be writing it at this moment: only a whole file goes out */
@@ -708,8 +729,9 @@ static void dispatch(answer *s, const request *r)
 
 /* ---- CivetWeb ---- */
 
-static int on_request(struct mg_connection *c)
+static int on_request(struct mg_connection *c, void *data)
 {
+    (void)data;
     answer a = {0};
     request r = {0};
     char *body = NULL;
@@ -758,13 +780,13 @@ int cm_server_run(const cm_server_opts *o)
     char listen[32];
     snprintf(listen, sizeof listen, "127.0.0.1:%d", o->port); /* never another interface */
     /* idle connections (browsers open spare ones) keep a thread until request_timeout_ms */
-    const char *opts[] = {"listening_ports", listen, "num_threads", "40", "connection_queue", "64", "request_timeout_ms", "10000",
+    const char *opts[] = {"listening_ports", listen, "num_threads", "40", "connection_queue", "64", "request_timeout_ms", "5000",
                           "max_request_size", "16384", "enable_keep_alive", "no", "decode_url", "no",
+                          "enable_directory_listing", "no",
                           "access_control_allow_origin", "", "access_control_allow_methods", "", "access_control_allow_headers", "",
                           NULL};
     struct mg_callbacks cb;
     memset(&cb, 0, sizeof cb);
-    cb.begin_request = on_request;
     cb.log_message = on_log;
     mg_init_library(0);
     struct mg_context *ctx = mg_start(&cb, NULL, opts);
@@ -775,7 +797,9 @@ int cm_server_run(const cm_server_opts *o)
         mg_exit_library();
         return 1;
     }
-    g_port = port.port; /* (nobody knows the key yet: no request is answered before this) */
+    g_port = port.port; /* (nobody knows the address and the key yet) */
+    mg_set_request_handler(ctx, "/api/", on_request, NULL);
+    mg_set_request_handler(ctx, "/**", on_request, NULL); /* the page's files (serve_page: a fixed list), or 404 */
     plat_break_handler_install();
     plat_break_soft();
     char url[128];

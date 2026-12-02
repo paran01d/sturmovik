@@ -364,6 +364,23 @@ elif serve --no-open --missions-dir "$MD"; then
     printf 'PUT /api/missions/half HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nX-Editor-Key: %s\r\nContent-Length: 100\r\n\r\n{"a"' "$PORT" "$KEY" >&9
     exec 9>&-
     sleep 1
+    # ... and a whole one gets through although 60 idle connections come while it is being sent
+    exec 9<>"/dev/tcp/127.0.0.1/$PORT"
+    printf 'PUT /api/missions/slow HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nX-Editor-Key: %s\r\nContent-Length: 8\r\n\r\n{"a"' "$PORT" "$KEY" >&9
+    idle=()
+    for _ in $(seq 60); do exec {fd}<>"/dev/tcp/127.0.0.1/$PORT" && idle+=("$fd"); done
+    printf ': 1}' >&9
+    r=$(timeout 8 head -1 <&9 | tr -d '\r')
+    exec 9>&-
+    for fd in "${idle[@]}"; do exec {fd}>&-; done
+    if [[ "$r" == *" 200 "* ]] && [ "$(cat "$MD/slow.json")" = '{"a": 1}' ]; then ok server_not_evicted "60 idle connections"; else bad server_not_evicted "$r"; fi
+    call DELETE missions/slow
+    if [ $wine = 0 ]; then
+        echo '{}' > "$MD/private.json"; chmod 600 "$MD/private.json"
+        call PUT missions/private --data-binary '{"a": 1}'
+        if [ "$(stat -c %a "$MD/private.json")" = 600 ]; then ok server_put_mode "0600 stays"; else bad server_put_mode "$(stat -c %a "$MD/private.json")"; fi
+        call DELETE missions/private
+    fi
     [ ! -e "$MD/half.json" ] && ok server_half_body || bad server_half_body "saved"
     # many at once (the requests come on several threads)
     pids=()
@@ -380,6 +397,11 @@ elif serve --no-open --missions-dir "$MD"; then
     mf="$OUT/xdg/sturmovik/explore-markers.json"
     cp "$mf" "$OUT/markers.json"
     call GET markers; want server_markers 200 '"MARK 2"'
+    if [ $wine = 0 ]; then
+        mv "$mf" "$OUT/real-markers.json"; ln -s "$OUT/real-markers.json" "$mf"
+        call DELETE markers; want server_markers_link 403
+        mv -f "$OUT/real-markers.json" "$mf"
+    fi
     call DELETE markers; want server_markers_clear 200
     [ ! -e "$mf" ] && ok server_markers_cleared || bad server_markers_cleared "still there"
     call GET markers; want server_markers_none 200 '"markers": []'
@@ -468,6 +490,14 @@ if [ -n "$CHROME" ] && [ $have_node = 1 ]; then
             if [ $SRC = 0 ] && [ $(grep -ac "game [0-9]* started" "$OUT/server.log") = $(grep -ac "game [0-9]* ended (0)" "$OUT/server.log") ]; then ok served_stopped "the Close button ends the server; no game left"
             else bad served_stopped "exit $SRC: $(tail -5 "$OUT/server.log")"; fi
         else bad served_start "$(cat "$OUT/server.log")"; stopped; fi
+        FIM="$OUT/xdg/findings-missions" # the ways unsaved work could be lost
+        mkdir -p "$FIM"
+        cp "$ROOT"/docs/examples/*.json "$FIM/"
+        if serve --no-open --missions-dir "$FIM"; then
+            timeout 180 node "$HERE/editor_findings.js" "$CHROME" "$URL/?key=$KEY" "$FIM" "$OUT/xdg/sturmovik/explore-markers.json" || fail=1
+            stopped
+            if [ $SRC = 0 ]; then ok findings_stopped; else bad findings_stopped "exit $SRC"; fi
+        else bad findings_start "$(cat "$OUT/server.log")"; stopped; fi
     fi
     r=$("$BIN" --data "$ROOT/su25" --validate-mission "$OUT/ui-mission.json" 2>&1)
     if [[ $? == 0 && "$r" == *": ok: "* ]]; then ok editor_mission_valid; else bad editor_mission_valid "$r"; fi
