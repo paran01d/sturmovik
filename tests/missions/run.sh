@@ -11,7 +11,10 @@
 #     same flight in an original mission does change it)
 #   - the front end: Custom missions from the mission list, back to its page after the debrief
 #   - explore mode: the AI holds its fire, hits do no harm, M writes markers, the career untouched
-#   - the editor: --export-world, --mission-editor --no-open (never a browser), the editor's model
+#   - the editor's server: --mission-editor --no-open --headless (never a browser; the games it starts
+#     are headless) driven with curl (the API, the security checks, conflicts, the opener with a fake
+#     xdg-open) and in headless Chrome (editor_server_ui.js); the classic Windows build: the static page
+#   - the editor: --export-world, the editor's model
 #     under node (tests/missions/editor_test.js); with headless Chrome/Chromium (if there is one) a
 #     screenshot and the page driven with the mouse and keys (editor_ui.js): its mission validates
 #     and flies
@@ -204,12 +207,254 @@ else bad export_world "$r"; fi
 r=$("$BIN" --data "$ROOT/su25" --export-world 1990 2>&1)
 if [ $? = 2 ] && grep -q "a year" <<<"$r"; then ok export_world_bad_year; else bad export_world_bad_year "$r"; fi
 rm -rf "$OUT/xdg/sturmovik/mission-editor"
-r=$("$BIN" --data "$ROOT/su25" --mission-editor --no-open 2>&1)
 ED="$OUT/xdg/sturmovik/mission-editor"
-if [ $? = 0 ] && [ -f "$ED/index.html" ] && [ -f "$ED/editor-data.js" ] && [ -d "$OUT/xdg/sturmovik/missions" ] &&
-   cmp -s "$ED/editor.js" "$ROOT/tools/mission-editor/editor.js" && grep -q "^window.SU_EDITOR_DATA = {" "$ED/editor-data.js"; then
-    ok mission_editor_no_open "the editor and its map data in the config folder; no browser"
-else bad mission_editor_no_open "$r"; fi
+MD="$OUT/xdg/api-missions" # the server tests' folder (--missions-dir): the player's list stays as it is
+wine=0 classic=0
+[[ "$BIN" == *wine* ]] && wine=1
+[ $wine = 1 ] && grep -aq SturmovikClassic "${WIN_EXE:-$ROOT/build/win64/sturmovik.exe}" && classic=1
+SRV="" # the server's process
+# start the server (arguments: more options): URL, KEY, SRV
+serve() {
+    : > "$OUT/server.log"
+    SU_MISSION_TRACE=1 "$BIN" --data "$ROOT/su25" --headless --mission-editor --editor-port 0 "$@" > "$OUT/server.log" 2>&1 &
+    SRV=$!
+    URL="" KEY=""
+    for _ in $(seq 150); do
+        URL=$(grep -aoE 'http://127\.0\.0\.1:[0-9]+' "$OUT/server.log" | head -1)
+        KEY=$(grep -aoE 'key=[0-9a-f]{32}' "$OUT/server.log" | head -1 | cut -c5-)
+        [ -n "$KEY" ] && return 0
+        kill -0 $SRV 2>/dev/null || return 1
+        sleep 0.1
+    done
+    return 1
+}
+# the server has ended by itself within 10 s: its exit code in SRC (99: it had to be killed)
+stopped() {
+    for _ in $(seq 100); do kill -0 $SRV 2>/dev/null || break; sleep 0.1; done
+    SRC=0
+    if kill -0 $SRV 2>/dev/null; then kill -KILL $SRV; wait $SRV 2>/dev/null; SRC=99; else wait $SRV; SRC=$?; fi
+}
+# raw request: status code in CODE, body in BODY
+req() { CODE=$(curl -s --path-as-is -m 20 -o "$OUT/body" -w '%{http_code}' "$@"); BODY=$(tr -d '\0' < "$OUT/body" 2>/dev/null); : > "$OUT/body"; }
+call() { local m=$1 p=$2; shift 2; req -X "$m" -H "X-Editor-Key: $KEY" "$@" "$URL/api/$p"; } # method path [curl options]
+want() { # name code [text in the body]
+    if [ "$CODE" = "$2" ] && [[ "$BODY" == *"${3:-}"* ]]; then ok "$1" "$2"; else bad "$1" "want $2 '${3:-}', got $CODE: ${BODY:0:200}"; fi
+}
+etag() { sed -n 's/.*"etag": "\([0-9a-f]*\)".*/\1/p' <<<"$BODY" | head -1; }
+
+if [ $classic = 1 ]; then # no server: the page as a file
+    r=$("$BIN" --data "$ROOT/su25" --mission-editor --no-open 2>&1)
+    if [ $? = 0 ] && [ -f "$ED/index.html" ] && [ -f "$ED/editor-data.js" ] && grep -q "by download" <<<"$r" && ! grep -q "http:" <<<"$r"; then
+        ok mission_editor_static "no server in the classic build"
+    else bad mission_editor_static "$r"; fi
+elif serve --no-open --missions-dir "$MD"; then
+    if [ -f "$ED/index.html" ] && [ -f "$ED/editor-data.js" ] && [ -d "$MD" ] && cmp -s "$ED/editor.js" "$ROOT/tools/mission-editor/editor.js" &&
+       grep -q "^window.SU_EDITOR_DATA = {" "$ED/editor-data.js" && ! grep -q "open-url" "$OUT/server.log"; then
+        ok server_start "the address printed, no browser"
+    else bad server_start "$(cat "$OUT/server.log")"; fi
+    cp "$ROOT/docs/examples/truck-hunt.json" "$HERE/bad/typo-key.json" "$MD/"
+    PORT=${URL##*:}
+    if [ $wine = 0 ] && command -v ss >/dev/null; then
+        r=$(ss -ltnH "sport = :$PORT" | awk '{print $4}')
+        if [ "$r" = "127.0.0.1:$PORT" ]; then ok server_loopback_only "$r"; else bad server_loopback_only "$r"; fi
+    fi
+    # the page: a fixed list of files
+    req "$URL/"; want server_page 200 "Sturmovik Mission Editor"
+    for p in editor-data.js server.js schema.js editor.css; do req "$URL/$p"; want "server_page_$p" 200; done
+    for p in world-1991.json ../settings.ini %2e%2e/settings.ini /etc/passwd ..%2fsettings.ini .; do
+        req "$URL/$p"; want "server_page_no_$(tr -c 'a-z0-9\n' _ <<<"$p")" 404
+    done
+    # the API: the key, Host, Origin
+    req "$URL/api/info"; want server_no_key 401
+    req -H "X-Editor-Key: ${KEY%?}x" "$URL/api/info"; want server_wrong_key 401
+    req -H "X-Editor-Key: 0" "$URL/api/missions?key=$KEY"; want server_wrong_key_header 401
+    req -X POST -d '' "$URL/api/shutdown"; want server_shutdown_no_key 401
+    call GET info; want server_info 200 '"years": [1991, 1992, 1993]'
+    req "$URL/api/info?key=$KEY"; want server_key_in_query 200 '"server": true'
+    call GET info -H "Host: evil.example:$PORT"; want server_wrong_host 403
+    call GET info -H "Host: 127.0.0.1"; want server_host_no_port 403
+    call GET info -H "Host:"; want server_no_host 403
+    req -H "Host: evil.example" "$URL/"; want server_page_wrong_host 403
+    call GET info -H "Host: localhost:$PORT"; want server_localhost 200
+    call GET info -H "Origin: http://evil.example"; want server_foreign_origin 403
+    call GET info -H "Origin: null"; want server_null_origin 403
+    call GET info -H "Origin: https://127.0.0.1:$PORT"; want server_https_origin 403
+    call GET info -H "Origin: http://127.0.0.1:1"; want server_other_port_origin 403
+    call GET info -H "Origin: $URL"; want server_own_origin 200
+    r=$(curl -s -m 10 -D - -o /dev/null -X OPTIONS -H "Origin: $URL" -H "X-Editor-Key: $KEY" "$URL/api/missions")
+    r+=$(curl -s -m 10 -D - -o /dev/null -H "X-Editor-Key: $KEY" "$URL/api/info")
+    if ! grep -qi "access-control" <<<"$r" && grep -qi "nosniff" <<<"$r" && grep -qi "frame-ancestors 'none'" <<<"$r"; then ok server_headers "no CORS"
+    else bad server_headers "$r"; fi
+    call GET nothing; want server_unknown 404
+    call POST info -d ''; want server_wrong_method 405
+    call GET shutdown; want server_shutdown_get 405
+    # reading, the list
+    call GET world/1992; want server_world 200 '"1992": {'
+    if [ $have_node = 1 ]; then
+        "$BIN" --data "$ROOT/su25" --export-world 1992 "$OUT/w1992.json" 2>/dev/null
+        curl -s -m 20 -H "X-Editor-Key: $KEY" "$URL/api/world/1992" > "$OUT/w1992s.json"
+        if cmp -s <(sed '/"missions_dir"\|"markers_file"/d' "$OUT/w1992.json") <(sed '/"missions_dir"\|"markers_file"/d' "$OUT/w1992s.json"); then ok server_world_same "as --export-world"
+        else bad server_world_same "differs from --export-world"; fi
+    fi
+    call GET world/1990; want server_world_bad 404
+    call GET missions; want server_list 200 '"name": "truck-hunt.json", "title": "TRUCK HUNT"'
+    if grep -q '"name": "typo-key.json".*"valid": false.*"reason": "line [0-9]*: ' <<<"$BODY"; then ok server_list_reason; else bad server_list_reason "$BODY"; fi
+    call GET missions/truck-hunt.json; want server_get 200 '"etag": "'
+    call GET missions/none; want server_get_none 404
+    # writing: new, conflicts, deleting
+    T="$ROOT/docs/examples/truck-hunt.json"
+    call PUT "missions/api%20test.json" --data-binary "@$T" -H 'If-None-Match: *'; want server_put_new 200 '"valid": true'
+    E1=$(etag)
+    if cmp -s "$T" "$MD/api test.json" && [ -z "$(ls -A "$MD" | grep '\.tmp$')" ]; then ok server_put_bytes "the same bytes, no temporary file left"; else bad server_put_bytes "$(ls -A "$MD")"; fi
+    call PUT "missions/api%20test" --data-binary "@$T" -H 'If-None-Match: *'; want server_put_exists 409 "exists"
+    call PUT "missions/api%20test" --data-binary '{"a": 1}' -H "If-Match: $E1"; want server_put_match 200 '"valid": false, "messages": [{"line": 1'
+    E2=$(etag)
+    echo '{"changed": "outside"}' > "$MD/api test.json"
+    call PUT "missions/api%20test" --data-binary "@$T" -H "If-Match: \"$E2\""; want server_put_conflict 409 "changed on disk"
+    E3=$(etag)
+    if grep -q outside "$MD/api test.json"; then ok server_conflict_kept "the file on disk stays"; else bad server_conflict_kept "overwritten"; fi
+    call DELETE "missions/api%20test" -H "If-Match: $E2"; want server_delete_conflict 409
+    call PUT "missions/api%20test" --data-binary "@$T" -H "If-Match: \"$E3\""; want server_put_after_conflict 200
+    call DELETE "missions/api%20test"; want server_delete 200
+    [ ! -e "$MD/api test.json" ] && ok server_deleted || bad server_deleted "still there"
+    call PUT "missions/api%20test" --data-binary "@$T" -H "If-Match: $E3"; want server_put_gone 409 '"exists": false'
+    call DELETE "missions/api%20test"; want server_delete_none 404
+    # names
+    echo '{"secret": 1}' > "$OUT/xdg/secret.json"
+    for p in ../secret.json ..%2fsecret.json %2e%2e/secret.json %2e%2e%2fsecret.json ..%5csecret.json "$OUT/xdg/secret.json" %2fetc%2fpasswd \
+             . .. .hidden a.b.json a%00.json a%0a 'a%' %zz "$(printf 'x%.0s' $(seq 65))" %20a a%20 con.json LPT1 caf%c3%a9 C:%5cx ''; do
+        for m in GET PUT DELETE; do
+            call $m "missions/$p" --data-binary '{}'
+            [ "$CODE" = 400 ] || { bad "server_name" "$m '$p': $CODE $BODY"; }
+        done
+    done
+    if grep -q secret "$OUT/xdg/secret.json" && [ ! -e "$MD/a" ]; then ok server_names "22 bad names, each read, written and deleted: refused"; else bad server_names "a file was touched"; fi
+    if [ $wine = 0 ]; then # symbolic links out of the folder
+        ln -sf "$OUT/xdg/secret.json" "$MD/link.json"
+        call GET missions/link.json; want server_link_get 403
+        call PUT missions/link.json --data-binary '{}'; want server_link_put 403
+        call DELETE missions/link.json; want server_link_delete 403
+        call POST run -d '{"mode": "fly", "mission": "link"}'; want server_link_run 404
+        call GET missions
+        if ! grep -q secret\": <<<"$BODY" && grep -q secret "$OUT/xdg/secret.json" && [ -L "$MD/link.json" ]; then ok server_link "not followed"; else bad server_link "$BODY"; fi
+        rm -f "$MD/link.json"
+    fi
+    # sizes, odd requests
+    head -c 1048577 /dev/zero | tr '\0' ' ' > "$OUT/big.txt"
+    call PUT missions/big --data-binary "@$OUT/big.txt"; want server_too_big 413
+    [ ! -e "$MD/big.json" ] && ok server_too_big_nothing || bad server_too_big_nothing "written"
+    head -c 1048576 "$OUT/big.txt" > "$OUT/max.txt"
+    call POST validate --data-binary "@$OUT/max.txt"; want server_max_body 200
+    call POST validate -H "Content-Length: 99999999999" -d x; want server_huge_length 413
+    call POST validate -H "Transfer-Encoding: chunked" -d '{}'; want server_chunked 411
+    call GET info -H "X-Pad: $(printf 'x%.0s' $(seq 20000))"; want server_long_head 400
+    raw() { exec 8<>"/dev/tcp/127.0.0.1/$PORT"; printf "$1" >&8; timeout 5 head -1 <&8 | tr -d '\r'; exec 8>&-; }
+    if [[ "$(raw 'hello\r\n\r\n')" == *" 400 "* && "$(raw "GET http://evil/ HTTP/1.1\r\nHost: 127.0.0.1:$PORT\r\n\r\n")" != *" 200 "* &&
+          "$(raw "GET / HTTP/1.1\r\nHost: 127.0.0.1:$PORT\r\nHost: evil\r\n\r\n")" == *" 400 "* ]]; then ok server_bad_requests
+    else bad server_bad_requests "not 400"; fi
+    # idle connections (browsers open spare ones) don't hold up the others
+    idle=()
+    for _ in $(seq 20); do exec {fd}<>"/dev/tcp/127.0.0.1/$PORT" && idle+=("$fd"); done
+    t0=$(date +%s%N); call GET info; t1=$(date +%s%N)
+    for fd in "${idle[@]}"; do exec {fd}>&-; done
+    if [ "$CODE" = 200 ] && [ ${#idle[@]} = 20 ] && [ $(((t1 - t0) / 1000000)) -lt 3000 ]; then ok server_idle_connections "20 of them"
+    else bad server_idle_connections "$CODE after $(((t1 - t0) / 1000000)) ms"; fi
+    # a body that stops half way is never saved
+    exec 9<>"/dev/tcp/127.0.0.1/$PORT"
+    printf 'PUT /api/missions/half HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nX-Editor-Key: %s\r\nContent-Length: 100\r\n\r\n{"a"' "$PORT" "$KEY" >&9
+    exec 9>&-
+    sleep 1
+    # ... and a whole one gets through although 60 idle connections come while it is being sent
+    exec 9<>"/dev/tcp/127.0.0.1/$PORT"
+    printf 'PUT /api/missions/slow HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nX-Editor-Key: %s\r\nContent-Length: 8\r\n\r\n{"a"' "$PORT" "$KEY" >&9
+    idle=()
+    for _ in $(seq 60); do exec {fd}<>"/dev/tcp/127.0.0.1/$PORT" && idle+=("$fd"); done
+    printf ': 1}' >&9
+    r=$(timeout 8 head -1 <&9 | tr -d '\r')
+    exec 9>&-
+    for fd in "${idle[@]}"; do exec {fd}>&-; done
+    if [[ "$r" == *" 200 "* ]] && [ "$(cat "$MD/slow.json")" = '{"a": 1}' ]; then ok server_not_evicted "60 idle connections"; else bad server_not_evicted "$r"; fi
+    call DELETE missions/slow
+    if [ $wine = 0 ]; then
+        echo '{}' > "$MD/private.json"; chmod 600 "$MD/private.json"
+        call PUT missions/private --data-binary '{"a": 1}'
+        if [ "$(stat -c %a "$MD/private.json")" = 600 ]; then ok server_put_mode "0600 stays"; else bad server_put_mode "$(stat -c %a "$MD/private.json")"; fi
+        call DELETE missions/private
+    fi
+    [ ! -e "$MD/half.json" ] && ok server_half_body || bad server_half_body "saved"
+    # many at once (the requests come on several threads)
+    pids=()
+    for i in $(seq 12); do curl -s -m 20 -o /dev/null -w '%{http_code}\n' -H "X-Editor-Key: $KEY" "$URL/api/missions" > "$OUT/par$i" & pids+=($!); done
+    for q in "${pids[@]}"; do wait "$q"; done
+    n=$(for i in $(seq 12); do cat "$OUT/par$i"; done | grep -c 200)
+    if [ "$n" = 12 ]; then ok server_parallel "12 at once"; else bad server_parallel "$n of 12"; fi
+    # validation
+    call POST validate --data-binary "@$T"; want server_validate_ok 200 '"valid": true, "messages": []'
+    call POST validate --data-binary "@$HERE/bad/unknown-type.json"; want server_validate_bad 200 'did you mean'
+    if grep -qE '"line": [1-9][0-9]*, "text": "line [1-9]' <<<"$BODY"; then ok server_validate_line; else bad server_validate_line "$BODY"; fi
+    call POST validate --data-binary "@$HERE/bad/not-json.json"; want server_validate_json 200 '"line": 2, "text": "not JSON'
+    # markers (from the explore test above)
+    mf="$OUT/xdg/sturmovik/explore-markers.json"
+    cp "$mf" "$OUT/markers.json"
+    call GET markers; want server_markers 200 '"MARK 2"'
+    if [ $wine = 0 ]; then
+        mv "$mf" "$OUT/real-markers.json"; ln -s "$OUT/real-markers.json" "$mf"
+        call DELETE markers; want server_markers_link 403
+        mv -f "$OUT/real-markers.json" "$mf"
+    fi
+    call DELETE markers; want server_markers_clear 200
+    [ ! -e "$mf" ] && ok server_markers_cleared || bad server_markers_cleared "still there"
+    call GET markers; want server_markers_none 200 '"markers": []'
+    if [ $have_node = 1 ] && node -e 'JSON.parse(require("fs").readFileSync(0))' <<<"$BODY"; then ok server_markers_json; fi
+    cp "$OUT/markers.json" "$mf"
+    # running the game on a saved mission: a process of its own (headless, as the server), reaped
+    for mode in fly explore; do
+        call POST run -d "{\"mode\": \"$mode\", \"mission\": \"truck-hunt\"}"; want "server_run_$mode" 200 '"started": true'
+        g=$(sed -n 's/.*"pid": \([0-9]*\).*/\1/p' <<<"$BODY")
+        for _ in $(seq 300); do grep -aq "game $g ended" "$OUT/server.log" && break; sleep 0.1; done
+        if grep -aq "game $g ended (0)" "$OUT/server.log" && { [ $wine = 1 ] || ! kill -0 "$g" 2>/dev/null; }; then ok "server_run_${mode}_reaped"; else bad "server_run_${mode}_reaped" "$(tail -5 "$OUT/server.log")"; fi
+    done
+    if [ $wine = 0 ]; then # (its messages come with the server's)
+        if [ "$(grep -ac 'truck1 = object' "$OUT/server.log")" = 2 ] && grep -aq "flying only" "$OUT/server.log"; then ok server_run_mission "loaded by both"; else bad server_run_mission "$(tail -5 "$OUT/server.log")"; fi
+    fi
+    call POST run -d '{"mode": "fly", "mission": "../x"}'; want server_run_bad_name 400
+    call POST run -d '{"mode": "fly", "mission": "none"}'; want server_run_none 404
+    call POST run -d '{"mode": "rm", "mission": "truck-hunt"}'; want server_run_bad_mode 400
+    call POST run -d 'x'; want server_run_not_json 400
+    # stopping
+    call POST shutdown -d ''; want server_shutdown 200
+    stopped
+    if [ $SRC = 0 ] && grep -aq "mission editor: stopped" "$OUT/server.log"; then ok server_stopped; else bad server_stopped "exit $SRC"; fi
+    if ! curl -s -m 2 -o /dev/null "$URL/"; then ok server_gone; else bad server_gone "still answers"; fi
+    # the browser: the opener gets the printed address; a failing one is reported
+    if SU_OPEN_TRACE=1 serve; then
+        for _ in $(seq 50); do grep -aq open-url "$OUT/server.log" && break; sleep 0.1; done
+        if grep -aqF "open-url: $URL/?key=$KEY" "$OUT/server.log" && [ -d "$OUT/xdg/sturmovik/missions" ]; then ok server_open_url; else bad server_open_url "$(cat "$OUT/server.log")"; fi
+        call POST shutdown -d ''; stopped
+    else bad server_open_url "not started"; stopped; fi
+    if [ $wine = 0 ]; then
+        mkdir -p "$OUT/fakebin"
+        # (a fake xdg-open, first in the PATH: the real one is never reached)
+        printf '#!/bin/sh\necho "xdg: $1" >> "%s"\nexit 3\n' "$OUT/xdg.log" > "$OUT/fakebin/xdg-open"
+        chmod +x "$OUT/fakebin/xdg-open"
+        rm -f "$OUT/xdg.log"
+        if PATH="$OUT/fakebin:$PATH" serve; then
+            for _ in $(seq 50); do grep -aq "no browser could" "$OUT/server.log" && break; sleep 0.1; done
+            if grep -qF "xdg: $URL/?key=$KEY" "$OUT/xdg.log" && grep -aq "xdg-open failed (status 3)" "$OUT/server.log" && grep -aq "no browser could be opened" "$OUT/server.log"; then
+                ok server_opener_fails "reported, and the server goes on"
+            else bad server_opener_fails "$(cat "$OUT/xdg.log" "$OUT/server.log")"; fi
+            call GET info; want server_after_opener 200
+            kill -INT $SRV # a Ctrl+C: a clean stop
+            stopped
+            if [ $SRC = 0 ] && grep -aq "mission editor: stopped" "$OUT/server.log"; then ok server_ctrl_c "a clean stop"; else bad server_ctrl_c "exit $SRC"; fi
+        else bad server_opener_fails "not started"; stopped; fi
+    fi
+    r=$("$BIN" --data "$ROOT/su25" --mission-editor --no-open --editor-port 70000 2>&1)
+    if [ $? = 2 ]; then ok server_bad_port; else bad server_bad_port "$r"; fi
+else
+    bad server_start "$(cat "$OUT/server.log")"
+    stopped
+fi
 if [ $have_node = 1 ]; then
     node "$HERE/editor_test.js" "$ED/editor-data.js" "$OUT/xdg/sturmovik/explore-markers.json" || fail=1
     if node -e 'const M = require(process.argv[1]); const d = M.parseDataFile(require("fs").readFileSync(process.argv[2], "utf8"));
@@ -234,6 +479,26 @@ if [ -n "$CHROME" ] && [ $have_node = 1 ]; then
     # checked and flown by the game
     rm -f "$OUT/ui-mission.json"
     timeout 120 node "$HERE/editor_ui.js" "$CHROME" "$ED" "$OUT/ui-mission.json" "$OUT/editor_ui.png" || fail=1
+    if [ $classic = 0 ]; then # and served by the game
+        UIM="$OUT/xdg/ui-missions" # a folder of its own (--missions-dir), new with each run
+        mkdir -p "$UIM"
+        cp "$ROOT"/docs/examples/*.json "$UIM/"
+        if serve --no-open --missions-dir "$UIM"; then
+            call DELETE markers
+            timeout 180 node "$HERE/editor_server_ui.js" "$CHROME" "$URL/?key=$KEY" "$UIM" "$OUT/xdg/sturmovik/explore-markers.json" "$OUT/served_" || fail=1
+            stopped
+            if [ $SRC = 0 ] && [ $(grep -ac "game [0-9]* started" "$OUT/server.log") = $(grep -ac "game [0-9]* ended (0)" "$OUT/server.log") ]; then ok served_stopped "the Close button ends the server; no game left"
+            else bad served_stopped "exit $SRC: $(tail -5 "$OUT/server.log")"; fi
+        else bad served_start "$(cat "$OUT/server.log")"; stopped; fi
+        FIM="$OUT/xdg/findings-missions" # the ways unsaved work could be lost
+        mkdir -p "$FIM"
+        cp "$ROOT"/docs/examples/*.json "$FIM/"
+        if serve --no-open --missions-dir "$FIM"; then
+            timeout 180 node "$HERE/editor_findings.js" "$CHROME" "$URL/?key=$KEY" "$FIM" "$OUT/xdg/sturmovik/explore-markers.json" || fail=1
+            stopped
+            if [ $SRC = 0 ]; then ok findings_stopped; else bad findings_stopped "exit $SRC"; fi
+        else bad findings_start "$(cat "$OUT/server.log")"; stopped; fi
+    fi
     r=$("$BIN" --data "$ROOT/su25" --validate-mission "$OUT/ui-mission.json" 2>&1)
     if [[ $? == 0 && "$r" == *": ok: "* ]]; then ok editor_mission_valid; else bad editor_mission_valid "$r"; fi
     rm -f "$OUT/t.cfg"
@@ -275,4 +540,5 @@ else bad frontend_chain "$(grep -E 'frontend:|outcome' <<<"$r" | tr '\n' ' ')"; 
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/list_on.ppm "$OUT"/page.ppm "$OUT"/photo_hud.ppm "$OUT"/debrief_success.ppm \
     "$OUT"/explore_cockpit.ppm "$OUT"/explore_chase.ppm "$KEEP_SHOTS"/
 [ -n "${KEEP_SHOTS:-}" ] && [ -f "$OUT/editor.png" ] && cp "$OUT"/editor.png "$OUT"/editor_world.png "$OUT"/editor_ui.png "$KEEP_SHOTS"/
+[ -n "${KEEP_SHOTS:-}" ] && [ -f "$OUT/served_saved.png" ] && cp "$OUT"/served_*.png "$KEEP_SHOTS"/
 exit $fail

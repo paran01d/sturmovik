@@ -116,7 +116,8 @@ A mod that had a command-line option before it was one keeps it: the option call
 `--no-roster` switch `roster_first`; `modern_args_want()` tells `main.c` whether a display
 option asked for `modern_display`). The player asked for it explicitly, so it beats `[mods]` and
 `--original`; `--mod` / `--no-mod NAME` beat it. A new mod's own options do the same:
-`custom_missions`'s `--custom-mission`, `--missions-dir`, `--explore`, `--mission-editor` and
+`custom_missions`'s `--custom-mission`, `--missions-dir`, `--explore`, `--mission-editor` (its web server:
+`docs/mission-editor.md`) and
 `--export-world` switch it on (`src/mods/custom_missions.h` has the functions `main.c` calls).
 
 ## Older settings

@@ -142,8 +142,8 @@ originals' code `07`), then the text, then the scores, promotion and medals, and
 
 ## The mission editor
 
-`sturmovik --mission-editor` writes the editor's map data from your own game files and opens the
-editor in your browser:
+`sturmovik --mission-editor` serves the editor to your browser from the game (using it, its API and its
+security: `docs/mission-editor.md`). It writes, from your own game files:
 
 * the map data (`editor-data.js`): for each campaign world its places, air bases and other
   airfields, and the footprints of its roads, rivers, lakes, forests, towns, hills and runways
@@ -152,14 +152,15 @@ editor in your browser:
   as the game builds them, to start from;
 * a copy of the editor next to it, in `mission-editor/` in the config folder, and the
   `missions/` folder the Custom missions page lists;
-* then it opens `mission-editor/index.html` in the default browser (`xdg-open` through SDL on
-  Linux, the shell on Windows). `--no-open` skips that (tests and CI use it).
+* then it serves the page on 127.0.0.1 and opens it in the default browser (`--no-open` skips that).
+  The classic Windows build has no server: it opens `mission-editor/index.html` as a file.
 
 `sturmovik --export-world YEAR [OUT]` writes just the map data of one year: to `OUT` (`.js` for the
 form the page loads with a `<script>`, anything else plain JSON), or to standard output.
 
 The editor (`tools/mission-editor/`: `index.html`, `editor.js`, `model.js`, `editor.css`,
-`jsonschema.js`, `schema.js`) is a local page: no server, no network, nothing to build. It works
+`jsonschema.js`, `schema.js`, and `server.js` for the served page) is a local page: no network, nothing
+to build. It works
 in any current browser; it keeps the mission you are working on in the browser's storage between
 sessions.
 
@@ -180,8 +181,7 @@ sessions.
   waypoint or an object.
 * **Import original**: one of the 31 missions as the game made it once (random places as it picked
   them), its objects, waypoints and texts; the objectives are yours to set.
-* **Save** downloads the file, **Copy JSON** puts it on the clipboard; put it in the `missions`
-  folder. The **Test** tab shows the command lines to fly it (`--custom-mission`), explore its map
+* **Save** writes into the `missions` folder (opened as a file, it downloads the mission), **Copy JSON** puts it on the clipboard. The **Test** tab shows the command lines to fly it (`--custom-mission`), explore its map
   (`--explore`) and check it (`--validate-mission`).
 
 EA's data is never in the repository or the editor: everything the page shows of the game comes

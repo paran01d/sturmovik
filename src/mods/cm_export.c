@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cm_server.h"
 #include "cmission.h"
 #include "compat.h"
 #include "ealib.h"
@@ -482,17 +483,23 @@ static bool find_editor(char *dir, size_t n)
     return false;
 }
 
-int custom_missions_editor(bool open)
+bool cm_export_year(const char *out, int year, const char *missions_dir, const char *markers)
+{
+    return export_data(out, year, false, missions_dir, markers, NULL);
+}
+
+int custom_missions_editor(const custom_missions_editor_opts *o)
 {
     fx_init();
     char out[1024], missions[1024], markers[1024], src[1024], probe[1100];
     plat_config_path(out, sizeof out, "mission-editor");
     config_paths(missions, markers, sizeof missions);
+    if (custom_missions_dir(0)) snprintf(missions, sizeof missions, "%s", custom_missions_dir(0)); /* --missions-dir */
     snprintf(probe, sizeof probe, "%s" PLAT_SEP "x", missions);
     plat_mkdirs(probe); /* the missions folder, for the files the editor saves */
     snprintf(probe, sizeof probe, "%s" PLAT_SEP "x", out);
     plat_mkdirs(probe);
-    static const char *const files[] = {"index.html", "editor.css", "editor.js", "model.js", "jsonschema.js", "schema.js"};
+    static const char *const files[] = {"index.html", "editor.css", "editor.js", "server.js", "model.js", "jsonschema.js", "schema.js"};
     bool have = find_editor(src, sizeof src);
     for (size_t i = 0; have && i < sizeof files / sizeof files[0]; i++) {
         char a[1200], b[1200];
@@ -518,8 +525,13 @@ int custom_missions_editor(bool open)
         fprintf(stderr, "mission editor: its files (index.html ...) are not next to the program; the map data is in %s\n", data);
         return 1;
     }
-    printf("mission editor: %s\n  map data from your game files: %s\n  save missions to: %s\n", page, data, missions);
-    if (!open) return 0;
+#ifdef STURMOVIK_EDITOR_SERVER
+    const cm_server_opts so = {out, missions, markers, o->data, o->settings, o->headless, o->open, o->port};
+    return cm_server_run(&so);
+#else
+    /* the classic build has no server: the page as a file */
+    printf("mission editor: %s\n  map data from your game files: %s\n  saving goes by download: put the missions in %s\n", page, data, missions);
+    if (!o->open) return 0;
     char url[1400];
     size_t k = (size_t)snprintf(url, sizeof url, "file://%s", page[0] == '/' ? "" : "/");
     for (const char *p = page; *p && k + 4 < sizeof url; p++) {
@@ -528,9 +540,11 @@ int custom_missions_editor(bool open)
         else url[k++] = *p;
     }
     url[k] = 0;
-    if (!plat_open_url(url)) {
+    if (getenv("SU_OPEN_TRACE")) fprintf(stderr, "open-url: %s\n", url); /* test aid: no browser */
+    else if (!plat_open_url(url)) {
         fprintf(stderr, "mission editor: cannot open a browser; open %s yourself\n", page);
         return 1;
     }
     return 0;
+#endif
 }

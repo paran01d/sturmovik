@@ -91,10 +91,15 @@ void plat_mkdirs(const char *path);    /* create the parent directories of path 
 /* the names of the files in dir whose names end in ext (any case), sorted by name; *names and
  * each name are malloc'd. Returns the count (0 when there is no such folder). */
 int plat_list_dir(const char *dir, const char *ext, char ***names);
-/* open a URL (file:///...) in the user's default browser; false if that failed */
+/* open a URL (http://, file:///...) in the user's default browser; false if that failed. Linux waits
+ * (at most 5 s) for xdg-open's exit status */
 bool plat_open_url(const char *url);
 /* a second Ctrl-C / SIGINT / SIGTERM ends the process at once (the first one becomes SDL's
  * quit event); call after SDL_Init */
 void plat_break_handler_install(void);
+/* after plat_break_handler_install, for a loop without SDL (the mission editor's server): the first
+ * signal only sets a flag (plat_break_requested); the second still ends the process */
+void plat_break_soft(void);
+bool plat_break_requested(void);
 
 #endif

@@ -122,7 +122,28 @@ if(WIN32 AND STURMOVIK_BACKEND STREQUAL "sdl")
 endif()
 install(TARGETS sturmovik RUNTIME DESTINATION .)
 # the mission editor (a local web page; sturmovik --mission-editor copies it next to its map data)
-install(FILES tools/mission-editor/index.html tools/mission-editor/editor.css tools/mission-editor/editor.js
+install(FILES tools/mission-editor/index.html tools/mission-editor/editor.css tools/mission-editor/editor.js tools/mission-editor/server.js
     tools/mission-editor/model.js tools/mission-editor/jsonschema.js tools/mission-editor/schema.js
     DESTINATION mission-editor)
+if(STURMOVIK_BACKEND STREQUAL "sdl")
+    # the mission editor's web server (CivetWeb); not in the classic build (no sockets there, no new imports)
+    target_sources(sturmovik PRIVATE src/proc.c src/mods/cm_server.c third_party/civetweb/civetweb.c)
+    # CivetWeb without TLS, CGI, files of its own or caching: src/mods/cm_server.c answers every request
+    set_source_files_properties(third_party/civetweb/civetweb.c PROPERTIES COMPILE_OPTIONS "-w"
+        COMPILE_DEFINITIONS "NO_SSL;NO_CGI;NO_FILES;NO_CACHING")
+    target_include_directories(sturmovik PRIVATE third_party/civetweb)
+    find_package(Threads REQUIRED)
+    target_link_libraries(sturmovik PRIVATE Threads::Threads)
+    target_compile_definitions(sturmovik PRIVATE STURMOVIK_EDITOR_SERVER)
+    if(WIN32)
+        target_link_libraries(sturmovik PRIVATE ws2_32)
+    endif()
+    set(STURMOVIK_VERSION "unknown")
+    execute_process(COMMAND git describe --tags --always WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        OUTPUT_VARIABLE GIT_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(GIT_VERSION)
+        set(STURMOVIK_VERSION "${GIT_VERSION}")
+    endif()
+    set_source_files_properties(src/mods/cm_server.c PROPERTIES COMPILE_DEFINITIONS "STURMOVIK_VERSION=\"${STURMOVIK_VERSION}\"")
+endif()
 set_source_files_properties(third_party/nuked-opl3/opl3.c PROPERTIES COMPILE_OPTIONS "-w")
