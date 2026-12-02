@@ -1,0 +1,18 @@
+diff --git a/src/civetweb.c b/src/civetweb.c
+index 18f5160..7aafde6 100644
+--- a/src/civetweb.c
++++ b/src/civetweb.c
+@@ -18723,7 +18723,12 @@ get_request(struct mg_connection *conn, char *ebuf, size_t ebuf_len, int *err)
+ 	                      "Transfer-Encoding"))
+ 	     != NULL)
+ 	    && mg_strcasecmp(cl, "identity")) {
+-		if (mg_strcasecmp(cl, "chunked")) {
++		/* Content-Length with Transfer-Encoding is ambiguous (RFC 7230 3.3.3) */
++		if (mg_strcasecmp(cl, "chunked")
++		    || (get_header(conn->request_info.http_headers,
++		                   conn->request_info.num_headers,
++		                   "Content-Length")
++		        != NULL)) {
+ 			mg_snprintf(conn,
+ 			            NULL, /* No truncation check for ebuf */
+ 			            ebuf,

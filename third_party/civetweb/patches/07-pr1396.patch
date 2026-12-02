@@ -1,0 +1,13 @@
+diff --git a/src/civetweb.c b/src/civetweb.c
+index 7aafde6..b9a03d9 100644
+--- a/src/civetweb.c
++++ b/src/civetweb.c
+@@ -16039,7 +16039,7 @@ set_ports_option(struct mg_context *phys_ctx)
+ 			mg_cry_ctx_internal(phys_ctx, "%s", "Out of memory");
+ 			closesocket(so.sock);
+ 			so.sock = INVALID_SOCKET;
+-			mg_free(ptr);
++			phys_ctx->listening_sockets = ptr;
+ 			continue;
+ 		}
+ 

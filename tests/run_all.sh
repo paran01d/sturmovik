@@ -46,6 +46,7 @@ SUITES=(
 "ai-fly        |      |tests/ai/run.sh fly"
 "modern        |      |tests/modern/run.sh"
 "missions      |      |tests/missions/run.sh"
+"civetweb      |      |tests/civetweb/run.sh"
 "fm            | emu  |tests/fm/run.sh"
 "collide       | emu  |tests/collide/run.sh"
 "sound         | emu  |tests/sound/compare.sh"

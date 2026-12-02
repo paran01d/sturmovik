@@ -74,7 +74,7 @@ The server can write files and start the game, so on a shared machine:
   read, written, deleted nor flown through the API.
 - The page's files are a fixed list; nothing else is served. Bodies are capped at 1 MB, heads at
   16 KB, 5 s for a silent connection. The game is started without a shell.
-- HTTP itself is CivetWeb 1.16 (MIT, unmodified, `third_party/civetweb/`), built without TLS, CGI and
+- HTTP itself is CivetWeb 1.16 with security patches (MIT, `third_party/civetweb/README.vendor`), built without TLS, CGI and
   file serving. Our handlers answer every path, so its file and form code is not used. It has 40 threads,
   because a browser's silent spare connections each hold one until the 5 s timeout.
 
