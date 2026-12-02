@@ -73,6 +73,13 @@ main { flex: 1; display: flex; min-height: 0; }
 .list li .k { color: var(--dim); }
 .list li.sel .k { color: #20303f; }
 .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.card.goal { cursor: pointer; }
+.card.goal.on { border-color: #3fe0ff; }
+.link { display: flex; gap: 4px; min-width: 0; }
+.link select { flex: 1; min-width: 0; }
+.link button { white-space: nowrap; font-size: 11px; padding: 2px 6px; }
+.link button.on { background: #3fe0ff; color: #101418; }
+.linked button { font-size: 11px; padding: 1px 6px; margin-left: 4px; }
 .card h3 { margin: 0 0 6px; font-size: 13px; }
 .cmd { display: flex; gap: 6px; align-items: center; margin: 4px 0 10px; }
 .cmd code { flex: 1; display: block; padding: 6px; overflow-x: auto; white-space: nowrap; }

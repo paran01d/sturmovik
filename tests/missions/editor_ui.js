@@ -45,10 +45,51 @@ async function main() {
     else bad("ui_drag_turn", JSON.stringify(o));
     /* its form: an id and the target box */
     await js("(() => { const i = [...document.querySelectorAll('#panel input[type=text]')][0]; i.value = 'convoy1'; i.dispatchEvent(new Event('change')); return true; })()");
-    await js("(() => { const r = [...document.querySelectorAll('#panel label.row')].find((l) => l.textContent.startsWith('Target')); const b = r.querySelector('input'); b.click(); return true; })()");
+    await js("(() => { const r = [...document.querySelectorAll('#panel label.row')].find((l) => l.textContent.startsWith('Counts as a target')); const b = r.querySelector('input'); b.click(); return true; })()");
     o = await js("SU_EDITOR.state.m.objects[0]");
     if (o.id === "convoy1" && o.target === true) ok("ui_form", "id and target set in the panel");
     else bad("ui_form", JSON.stringify(o));
+    /* objectives and objects: automatic ids, Pick on map, renaming, what an object is used by */
+    const row = "const row = (t) => [...document.querySelectorAll('#panel label.row')].find((l) => l.textContent.startsWith(t));";
+    const tab = (t) => js("document.querySelector('#tabs button[data-tab=\"" + t + "\"]').click(); true");
+    await js("document.querySelector('#palette button[data-type=\"TRUCK\"]').click(); true");
+    await click(c.x - 120, c.y - 100);
+    await key("Escape");
+    const two = await js("SU_EDITOR.state.m.objects.map((q) => q.id)");
+    if (two.length === 2 && two[1] === "truck-1") ok("ui_auto_id", two.join(", "));
+    else bad("ui_auto_id", JSON.stringify(two));
+    await tab("objectives");
+    await js("[...document.querySelectorAll('#panel button')].find((b) => b.textContent === '+ photograph').click(); true");
+    await js("[...document.querySelectorAll('#panel button')].find((b) => b.textContent === 'Pick on map').click(); true");
+    const before = await js("JSON.stringify(SU_EDITOR.state.m.objects[1])");
+    await click(c.x - 120, c.y - 100);
+    const pk = await js("({t: SU_EDITOR.state.m.objectives[0].target, mode: SU_EDITOR.state.mode, tab: SU_EDITOR.state.tab, o: JSON.stringify(SU_EDITOR.state.m.objects[1])})");
+    if (pk.t === "truck-1" && pk.mode === "select" && pk.tab === "objectives" && pk.o === before) ok("ui_pick_on_map", pk.t);
+    else bad("ui_pick_on_map", JSON.stringify(pk));
+    await js("[...document.querySelectorAll('#panel button')].find((b) => b.textContent === 'Pick on map').click(); true");
+    await key("Escape");
+    await click(c.x + 140, c.y - 20);
+    const esc = await js("({t: SU_EDITOR.state.m.objectives[0].target, pick: SU_EDITOR.state.pick})");
+    if (esc.t === "truck-1" && esc.pick === null) ok("ui_pick_cancel");
+    else bad("ui_pick_cancel", JSON.stringify(esc));
+    await js("SU_EDITOR.state.tab = 'objects'; SU_EDITOR.state.sel = {kind: 'object', i: 1}; SU_EDITOR.panel(); " + row +
+      " const i = row('Id').querySelector('input'); i.value = 'photo-truck'; i.dispatchEvent(new Event('change')); true");
+    const rn = await js("({t: SU_EDITOR.state.m.objectives[0].target, p: document.getElementById('panel').textContent})");
+    if (rn.t === "photo-truck" && /Used by objective 1: photograph/.test(rn.p)) ok("ui_rename_follows", rn.t);
+    else bad("ui_rename_follows", rn.t);
+    /* typing in a field, then straight to Pick: the text is kept and the pick starts */
+    await tab("objectives");
+    const at = async (e) => js("(() => { const r = (" + e + ").getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()");
+    await js("(() => { " + row + " row('Photos').querySelector('input').focus(); return true; })()");
+    await key("5");
+    const pb = await at("[...document.querySelectorAll('#panel button')].find((b) => b.textContent === 'Pick on map')");
+    await click(pb.x, pb.y);
+    const ty = await js("({n: SU_EDITOR.state.m.objectives[0].photos, mode: SU_EDITOR.state.mode, goal: SU_EDITOR.state.goal})");
+    if (ty.n === 5 && ty.mode === "pick" && ty.goal === 0) ok("ui_type_then_pick");
+    else bad("ui_type_then_pick", JSON.stringify(ty));
+    if (shot) fs.writeFileSync(shot.replace(/\.png$/, "_objectives.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await key("Escape");
+    await js("SU_EDITOR.state.m.objectives = []; SU_EDITOR.state.m.objects.pop(); SU_EDITOR.state.sel = null; SU_EDITOR.panel(); true");
     /* a waypoint with the tool */
     await js("document.querySelector('.modes button[data-mode=\"waypoint\"]').click(); true");
     await click(c.x - 60, c.y + 40);
