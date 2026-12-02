@@ -46,6 +46,12 @@ int plat_pad_throttle_step_ms(void); /* stepped throttle: ms per 5 % step (defau
 /* Button layout for plat_poll_game: menu (arrows/Enter/Esc) while a modal menu or pause waits,
  * flight otherwise. The front end's plat_poll_dos always uses the menu layout. */
 void plat_set_pad_menu(bool menu);
+/* The mouse in flight: movement in counts (right / down positive) and button presses since the last
+ * call. The first call captures the mouse (hidden, kept in the window); the menu layout
+ * (plat_set_pad_menu(true)), plat_poll, plat_poll_dos and plat_mouse_release give it back. Nothing
+ * while the window is not focused. */
+void plat_mouse_read(int *dx, int *dy, int *left, int *right);
+void plat_mouse_release(void);
 uint64_t plat_ticks_ms(void);
 void plat_delay(uint32_t ms);
 int plat_screenshot(const framebuffer *fb, const char *png_or_ppm_path);

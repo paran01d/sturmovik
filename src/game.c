@@ -27,6 +27,7 @@
 #include "cockpit.h"
 #include "collide.h"
 #include "controls.h"
+#include "settings.h"
 #include "ealib.h"
 #include "exe.h"
 #include "fixmath.h"
@@ -295,6 +296,7 @@ static bool load_script(const char *path)
         else if (!strcmp(cmd, "shot")) e.key = -1, e.arg = strdup(arg);
         else if (!strcmp(cmd, "end")) e.key = -2;
         else if (!strcmp(cmd, "lever")) e.key = -5, e.arg = strdup(arg); /* test aid: absolute throttle axis at PCT */
+        else if (!strcmp(cmd, "mouse") || !strcmp(cmd, "click")) e.key = cmd[0] == 'm' ? -6 : -7, e.arg = strdup(strstr(line, cmd) + 5);
         else if (!strcmp(cmd, "launch")) { /* test aid: object ID launches weapon DEF (hex) at the player */
             e.key = -4;
             e.arg = strdup(strstr(line, "launch") + 6);
@@ -399,6 +401,36 @@ static void pad_extras(game_t *g)
 
 static void player_sync(game_t *g);
 
+/* mouse_event_cb 3926:0162; the stick only follows the pointer when the mouse did something */
+static void mouse_input(game_t *g, int dx, int dy, int left, int right, int ms)
+{
+    if (dx || dy) {
+        double k = settings_float("mouse", "sensitivity", 1.0); /* port: today's mice count more per inch */
+        static double fx, fy;
+        if (!(k >= 0.01 && k <= 100)) k = 1.0;
+        fx += dx * k, fy += dy * k;
+        int ix = (int)fx, iy = (int)fy;
+        fx -= ix, fy -= iy;
+        mouse_stick_move(&g->mouse, ix, iy, ms);
+        g->stick_x = (int16_t)mouse_stick_x(&g->mouse);
+        g->stick_y = (int16_t)mouse_stick_y(&g->mouse);
+    }
+    mouse_stick_press(&g->mouse, left, right);
+}
+
+static bool g_pad_seen;
+
+void game_set_control(game_t *g, int dev) /* set_control_device 2ea2:0a51 */
+{
+    int x, y;
+    if (dev == CTRL_JOYSTICK && !headless() && !plat_pad_axes(&x, &y)) return; /* joy_detect */
+    if (dev < CTRL_MOUSE) plat_mouse_release();
+    g->control = dev;
+    g_career.control = (uint8_t)dev; /* (DS:d956 is the saved option) */
+    g->stick_x = g->stick_y = 0;
+    mouse_stick_init(&g->mouse, dev == CTRL_HIRES_MOUSE);
+}
+
 static void poll_input(game_t *g)
 {
     if (g_game_opts.script) {
@@ -424,6 +456,11 @@ static void poll_input(game_t *g)
                 }
             } else if (e->key == -5) { /* the absolute_throttle mod's axis: nothing while it is off */
                 if (controls_absolute_throttle()) throttle_absolute(g, atoi(e->arg));
+            } else if (e->key == -6 || e->key == -7) { /* mouse counts / clicks, only with the mouse chosen */
+                int a = 0, b = 0;
+                sscanf(e->arg, "%d %d", &a, &b);
+                int ms = (g_game_opts.ticks > 0 ? g_game_opts.ticks : 6) * 1000 / 256;
+                if (g->control >= CTRL_MOUSE) mouse_input(g, e->key == -6 ? a : 0, e->key == -6 ? b : 0, e->key == -7 ? a : 0, e->key == -7 ? b : 0, ms);
             } else if (e->key == -3) {
                 int dx = 0, dz = 0, h = 0;
                 sscanf(e->arg, "%d %d %d", &dx, &dz, &h);
@@ -448,8 +485,22 @@ static void poll_input(game_t *g)
     int ax, ay;
     /* a pad plugged in or pulled out mid-mission switches the control mode */
     bool pad = plat_pad_axes(&ax, &ay);
-    g->control = pad ? CTRL_JOYSTICK : CTRL_KEYBOARD;
+    if (pad != g_pad_seen) {
+        g_pad_seen = pad;
+        if (pad) g->control = CTRL_JOYSTICK;
+        else if (g->control == CTRL_JOYSTICK) g->control = CTRL_KEYBOARD;
+    }
     if (pad) pad_extras(g);
+    if (g->control >= CTRL_MOUSE) {
+        static uint64_t last;
+        uint64_t now = plat_ticks_ms();
+        int dx, dy, l, r;
+        plat_mouse_read(&dx, &dy, &l, &r);
+        mouse_input(g, dx, dy, l, r, now - last > 100 ? 100 : (int)(now - last));
+        last = now;
+    } else {
+        plat_mouse_release();
+    }
     if (g->control == CTRL_JOYSTICK && pad) {
         /* joy_read_axes 2d3d:007d: (raw - centre) * 128 / centre with a +-5 deadzone, here
          * scaled to the +-110 stick range the FM expects */
@@ -1246,6 +1297,7 @@ static bool handle_key(game_t *g, int k)
         }
         if (g->stick_x == 0) g->stick_y = 0;
         g->stick_x = 0;
+        mouse_stick_set(&g->mouse, 0, g->stick_y); /* mouse_recenter(0) (1068:0a31) */
         return true;
     case 0x4c01: g->look_pitch = g->look_yaw = 0; hud_look_reset(); return true; /* 1068:0a39 */
     case 0x3b00: set_view_mode(g, VIEW_COCKPIT); return true;
@@ -1455,9 +1507,14 @@ static void game_setup(game_t *g, framebuffer *fb)
     memset(g, 0, sizeof *g);
     g->fb = fb;
     g->year = g_career.p.year % 3;
-    g->control = g_career.control == 1 ? CTRL_JOYSTICK : CTRL_KEYBOARD;
+    g->control = g_career.control >= 1 && g_career.control <= CTRL_HIRES_MOUSE ? g_career.control : CTRL_KEYBOARD;
     int ax, ay;
-    if (!headless() && plat_pad_axes(&ax, &ay)) g->control = CTRL_JOYSTICK;
+    if (!headless()) { /* a connected pad flies, unless the player chose the mouse */
+        g_pad_seen = plat_pad_axes(&ax, &ay);
+        if (g_pad_seen && g->control < CTRL_MOUSE) g->control = CTRL_JOYSTICK;
+        if (!g_pad_seen && g->control == CTRL_JOYSTICK) g->control = CTRL_KEYBOARD;
+    }
+    mouse_stick_init(&g->mouse, g->control == CTRL_HIRES_MOUSE);
     /* mission_init 1068:aad5 (per-mission state; the loading part ran in the front end) */
     g_career.mission_score = 0;
     g_career.fate = 0;
@@ -1541,8 +1598,9 @@ bool game_run(framebuffer *fb)
         g->target_cycle_req = false;
         bool leave = false;
         for (;;) {
-            int k = key_queue_pop();
-            bool queued = k > 0;
+            int k = mouse_stick_key(&g->mouse);
+            bool queued = false;
+            if (!k) k = key_queue_pop(), queued = k > 0;
             if (!k) k = next_key();
             if (!k) break;
             if (k < 0) { /* scripted shot request: after the frame is drawn */
@@ -1612,6 +1670,7 @@ bool game_run(framebuffer *fb)
         weapons_frame_late(g); /* smoke emitters 9dc4, decoys 93da */
         g->frame++;
     }
+    plat_mouse_release(); /* mouse_shutdown 3926:011a (1068:14e3) */
     /* end: 1068:03a4.. */
     fprintf(stderr, "game: mission over at frame %u, clock %us: status %d, dead %d, ejected %d, pos %d,%d,%d, score %d, kills %d/%d, fate %d\n",
             g->frame, g->clock_sec, fm_status(&g->fm), g->player_dead, g->ejected, (int)(fm_x(&g->fm) >> 8),

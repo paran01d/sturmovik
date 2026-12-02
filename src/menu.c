@@ -214,7 +214,7 @@ bool menu_run(game_t *g) /* inflight_menu 2d62:068c */
     set_check(g->control == CTRL_KEYBOARD, 0x200);
     set_check(g->control == CTRL_JOYSTICK, 0x201);
     set_check(g->control == CTRL_MOUSE, 0x202);
-    set_check(g->control == 4, 0x203);
+    set_check(g->control == CTRL_HIRES_MOUSE, 0x203);
     static const int views[13] = {1, 0xf, 0xd, 0xb, 0xc, 0, 0xe, 2, 5, 6, 7, 3, 8};
     for (int i = 0; i < 13; i++) set_check(g->view_mode == views[i], 0x300 + i);
     set_check(c->detail == 0, 0x400);
@@ -237,9 +237,10 @@ bool menu_run(game_t *g) /* inflight_menu 2d62:068c */
     case 0x101: c->sound_flags &= 0xfe; break;
     case 0x102: c->sound_flags ^= 2; break;
     case 0x103: c->sound_flags ^= 4; break;
-    case 0x200: g->control = CTRL_KEYBOARD; g->stick_x = g->stick_y = 0; break; /* set_control_device */
-    case 0x201: g->control = CTRL_JOYSTICK; g->stick_x = g->stick_y = 0; break;
-    case 0x202: case 0x203: g->control = CTRL_MOUSE; g->stick_x = g->stick_y = 0; break;
+    case 0x200: game_set_control(g, CTRL_KEYBOARD); break;
+    case 0x201: game_set_control(g, CTRL_JOYSTICK); break;
+    case 0x202: game_set_control(g, CTRL_MOUSE); break;
+    case 0x203: game_set_control(g, CTRL_HIRES_MOUSE); break;
     case 0x302: game_key_push(0x3d00); break; /* MAP: F3 through the key queue */
     case 0x30d: game_zoom(g, 1); break;
     case 0x30e: game_zoom(g, -1); break;

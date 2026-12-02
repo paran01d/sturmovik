@@ -89,6 +89,64 @@ same_flight save_text
 same_flight roster_first
 RECOMPLAUNCHER_MODE=bigpicture same_flight couch_fullscreen
 same_flight modern_display
+# the mouse (src/mouse.c): saved as control 3 / 4 it moves the stick and its buttons send Space /
+# Enter; with the keyboard (2) it does nothing. stick = pointer - 110, clamped to -110..111
+cat > "$OUT/mouse_unit.c" <<'EOC'
+#include <assert.h>
+#include "mouse.h"
+int main(void)
+{
+    mouse_stick m;
+    mouse_stick_init(&m, 0);
+    mouse_stick_move(&m, 1, 0, 100); assert(mouse_stick_x(&m) == 1);                /* slow: 1 count a pixel */
+    mouse_stick_move(&m, 0, 3, 100); assert(mouse_stick_y(&m) == 2);                /* 12 counts = 8 pixels */
+    mouse_stick_init(&m, 0); mouse_stick_move(&m, 10, 0, 10); assert(mouse_stick_x(&m) == 20); /* fast: doubled */
+    mouse_stick_init(&m, 1); mouse_stick_move(&m, 10, 0, 10); assert(mouse_stick_x(&m) == 10); /* hi-res: half */
+    mouse_stick_move(&m, 5000, -5000, 10); assert(mouse_stick_x(&m) == 111 && mouse_stick_y(&m) == -110);
+    mouse_stick_set(&m, 0, -40); assert(mouse_stick_x(&m) == 0 && mouse_stick_y(&m) == -40);
+    mouse_stick_press(&m, 1, 1);
+    assert(mouse_stick_key(&m) == 0x20 && mouse_stick_key(&m) == 0x0d && !mouse_stick_key(&m));
+    return 0;
+}
+EOC
+if "${CC:-cc}" -std=c17 -I"$ROOT/src" "$OUT/mouse_unit.c" "$ROOT/src/mouse.c" -o "$OUT/mouse_unit" && "$OUT/mouse_unit"; then echo "mouse_rules ok"
+else echo "mouse_rules FAIL"; fail=1; fi
+printf '0 key 5\n5 end\n' > "$OUT/mb.txt"; rm -f "$OUT/mouse_base.cfg"
+timeout -s KILL 60 "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/mouse_base.cfg" --picks "$P" \
+    --keys "$K9" --flight "$OUT/mb.txt" >/dev/null 2>&1
+mousefly() { # control flight-lines: the trace (the saved file stays in mouse.cfg)
+    cp "$OUT/mouse_base.cfg" "$OUT/mouse.cfg"
+    printf "\\x0$1" | dd of="$OUT/mouse.cfg" bs=1 seek=2 conv=notrunc status=none
+    printf '%b' "$2" > "$OUT/mouse.txt"
+    SU_GAME_TRACE=1 timeout -s KILL 60 "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/mouse.cfg" \
+        --mod roster_first --picks "$P" --keys "$K9" --flight "$OUT/mouse.txt" 2>&1 | grep -E "^trace:|mission over"
+}
+check() { if [ "$2" = 0 ]; then echo "$1 ok"; else echo "$1 FAIL"; fail=1; fi; }
+# 52 fast counts = 104, at 12 counts for 8 pixels = stick 69; hi-res needs twice as many
+mousefly 3 '0 key 5\n430 mouse 0 52\n470 mouse 0 -52\n650 key g\n800 key CtrlQ\n' > "$OUT/m3.log"
+mousefly 2 '0 key 5\n430 stick 0 69\n470 stick 0 0\n650 key g\n800 key CtrlQ\n' > "$OUT/k2.log"
+mousefly 2 '0 key 5\n430 mouse 0 52\n470 mouse 0 -52\n650 key g\n800 key CtrlQ\n' > "$OUT/k2m.log"
+mousefly 4 '0 key 5\n430 mouse 0 104\n470 mouse 0 -104\n650 key g\n800 key CtrlQ\n' > "$OUT/m4.log"
+[ -s "$OUT/m3.log" ] && cmp -s "$OUT/m3.log" "$OUT/k2.log"; check mouse_flies $?
+[ -s "$OUT/m4.log" ] && cmp -s "$OUT/m4.log" "$OUT/k2.log"; check mouse_hires $?
+mousefly 2 '0 key 5\n650 key g\n800 key CtrlQ\n' > "$OUT/k2n.log"
+[ -s "$OUT/k2n.log" ] && cmp -s "$OUT/k2m.log" "$OUT/k2n.log"; check mouse_off_with_keyboard $?
+# choosing a mouse in the in-flight menu (CONTROL, third title) takes effect: the flight is that of
+# a pilot who had it from the start
+for n in 3 4; do
+    down='24 key Down\n'; [ $n = 4 ] && down="$down"'25 key Down\n'
+    menu='20 key Esc\n21 key Right\n22 key Right\n23 key Down\n'"$down"'30 key Enter\n'
+    cnt=52; [ $n = 4 ] && cnt=104
+    rest="0 key 5\n$menu"'430 mouse 0 '$cnt'\n470 mouse 0 -'$cnt'\n650 key g\n800 key CtrlQ\n'
+    mousefly 2 "$rest" > "$OUT/menu.log"
+    mousefly $n "$rest" > "$OUT/menu_ref.log"
+    [ -s "$OUT/menu.log" ] && grep -q "status 6" "$OUT/menu.log" && cmp -s "$OUT/menu.log" "$OUT/menu_ref.log" &&
+        ! cmp -s "$OUT/menu.log" "$OUT/k2n.log"; check mouse_menu_$n $?
+done
+# left = Space = fire, right = Enter = next target: the same flight as with the keys
+mousefly 3 '0 key 5\n430 mouse 0 52\n470 mouse 0 -52\n600 click 1 0\n620 click 0 1\n800 key CtrlQ\n' > "$OUT/mb.log"
+mousefly 2 '0 key 5\n430 stick 0 69\n470 stick 0 0\n600 key Space\n620 key Enter\n800 key CtrlQ\n' > "$OUT/kb.log"
+[ -s "$OUT/mb.log" ] && cmp -s "$OUT/mb.log" "$OUT/kb.log"; check mouse_buttons $?
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_cine.ppm "$KEEP_SHOTS"/
 [ -n "${KEEP_SHOTS:-}" ] && cp "$OUT"/help_on.ppm "$OUT"/help_off.ppm "$KEEP_SHOTS"/
 exit $fail

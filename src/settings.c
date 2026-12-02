@@ -206,6 +206,12 @@ static const char k_sound_defaults[] =
     "; inpout32.dll next to the program; off = always the emulation\n"
     "hardware = auto\n";
 
+static const char k_mouse_defaults[] =
+    "[mouse]\n"
+    "; flying with the mouse (Esc menu, CONTROL: Mouse or Hi Res Mouse, as in the original).\n"
+    "; sensitivity: below 1 for a fast modern mouse\n"
+    "sensitivity = 1.0\n";
+
 void (*settings_extra_defaults)(FILE *f);
 
 void settings_write_defaults(FILE *f)
@@ -216,6 +222,8 @@ void settings_write_defaults(FILE *f)
     fputs(k_video_defaults, f);
     fputc('\n', f);
     controls_write_defaults(f);
+    fputc('\n', f);
+    fputs(k_mouse_defaults, f);
     fputc('\n', f);
     fputs(k_sound_defaults, f);
     if (settings_extra_defaults) {

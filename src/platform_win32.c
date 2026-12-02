@@ -52,6 +52,8 @@ static HWND g_hwnd;
 static int g_win_w, g_win_h; /* plat_set_window: client size wanted (0 = default) */
 static bool g_fullscreen;    /* wanted / current mode */
 static bool g_timer_period;
+static bool g_mouse_on;          /* the mouse flies (plat_mouse_read) */
+static int g_mouse_l, g_mouse_r; /* presses not yet read */
 
 /* ---- clock ----------------------------------------------------------------------------- */
 static bool g_clock_init, g_have_qpc;
@@ -502,11 +504,15 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if ((wp & 0xfff0) == SC_KEYMENU || (wp & 0xfff0) == SC_SCREENSAVE || (wp & 0xfff0) == SC_MONITORPOWER) return 0;
         break;
     case WM_SETCURSOR:
-        if (g_fullscreen && LOWORD(lp) == HTCLIENT) {
+        if ((g_fullscreen || g_mouse_on) && LOWORD(lp) == HTCLIENT) {
             SetCursor(NULL);
             return TRUE;
         }
         break;
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+        if (g_mouse_on) (msg == WM_LBUTTONDOWN) ? g_mouse_l++ : g_mouse_r++;
+        return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_QUERYNEWPALETTE:
@@ -526,6 +532,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     case WM_ACTIVATEAPP:
+        if (!wp) plat_mouse_release();
         if (g_dd.active && g_dd.prim) {
             if (wp) {
                 g_dd.prim->lpVtbl->Restore(g_dd.prim);
@@ -687,7 +694,53 @@ static void joy_poll(void)
         }
 }
 
-void plat_set_pad_menu(bool menu) { g_pad_menu = menu; }
+void plat_set_pad_menu(bool menu)
+{
+    g_pad_menu = menu;
+    if (menu) plat_mouse_release();
+}
+
+/* ---- the mouse in flight: the pointer is put back in the middle after every reading ---------- */
+static void mouse_middle(POINT *p)
+{
+    RECT r;
+    GetClientRect(g_hwnd, &r);
+    p->x = r.right / 2, p->y = r.bottom / 2;
+    ClientToScreen(g_hwnd, p);
+}
+
+void plat_mouse_release(void)
+{
+    if (g_mouse_on) ClipCursor(NULL);
+    g_mouse_on = false;
+    g_mouse_l = g_mouse_r = 0;
+}
+
+void plat_mouse_read(int *dx, int *dy, int *left, int *right)
+{
+    POINT mid, p;
+    *dx = *dy = *left = *right = 0;
+    if (g_headless || !g_hwnd) return;
+    if (GetForegroundWindow() != g_hwnd) {
+        plat_mouse_release();
+        return;
+    }
+    mouse_middle(&mid);
+    if (!g_mouse_on) {
+        g_mouse_on = true;
+        g_mouse_l = g_mouse_r = 0;
+        SetCursor(NULL);
+    } else if (GetCursorPos(&p)) {
+        *dx = (int)(p.x - mid.x), *dy = (int)(p.y - mid.y);
+        *left = g_mouse_l, *right = g_mouse_r;
+        g_mouse_l = g_mouse_r = 0;
+    }
+    RECT r;
+    GetClientRect(g_hwnd, &r);
+    MapWindowPoints(g_hwnd, NULL, (POINT *)&r, 2);
+    ClipCursor(&r); /* (again every time: the window may have moved) */
+    SetCursorPos(mid.x, mid.y);
+}
 
 /* a plain joystick: [joystick] bindings; in menus button 1 = Enter, button 2 = Esc */
 static int joy_code(int button)
@@ -719,6 +772,7 @@ static bool drop_repeat(const event *e)
 
 bool plat_poll(int *key_out)
 {
+    if (g_mouse_on) plat_mouse_release();
     event e;
     *key_out = 0;
     pump();
@@ -740,6 +794,7 @@ bool plat_poll(int *key_out)
 
 bool plat_poll_dos(int *key_out)
 {
+    if (g_mouse_on) plat_mouse_release();
     event e;
     *key_out = 0;
     pump();
