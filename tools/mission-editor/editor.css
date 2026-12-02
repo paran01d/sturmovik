@@ -32,9 +32,9 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 
 #bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 #bar .brand { font-weight: 700; color: var(--accent); margin-right: 8px; }
-#bar select { width: auto; }
+#bar select { width: auto; max-width: 15em; }
 #bar .sep { flex: 1; }
-#status { color: var(--dim); min-width: 12em; text-align: right; }
+#status { color: var(--dim); min-width: 12em; text-align: right; overflow-wrap: anywhere; }
 #status.bad { color: var(--bad); }
 #status.good { color: var(--good); }
 
@@ -81,3 +81,20 @@ main { flex: 1; display: flex; min-height: 0; }
 .count { color: var(--dim); font-size: 11px; text-align: right; }
 .count.bad { color: var(--bad); }
 #clip { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; }
+
+body:not(.served) .served-only { display: none !important; }
+#sv-list { max-height: 14em; overflow: auto; }
+#sv-list .nm { min-width: 0; overflow-wrap: anywhere; }
+#sv-list .sub { display: block; font-size: 11px; color: var(--dim); }
+#sv-list .sel .sub { color: #20303f; }
+#sv-list .mark { color: var(--good); }
+#sv-list .invalid .mark { color: var(--bad); }
+#sv-list .sel .mark { color: inherit; }
+#sv-dir { overflow-wrap: anywhere; }
+#sv-markers { display: flex; gap: 4px; margin-bottom: 6px; }
+#sv-markers[hidden] { display: none; }
+#sv-import { flex: 1; border-color: #ff5ad1; }
+.dot-unsaved { color: var(--accent); }
+.sel .dot-unsaved { color: #6b2a00; }
+.prob pre { margin: 4px 0 0; padding: 4px 6px; background: var(--panel2); border-left: 3px solid var(--bad); white-space: pre-wrap; }
+.game-ok { color: var(--good); }

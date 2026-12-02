@@ -33,8 +33,9 @@ SDL3 is built in.
 
 Custom missions (a mod, off by default): mission files in the missions folder
 next to su25.cfg get their own page after the mission list; examples are in
-missions-examples/. "sturmovik --mission-editor" opens the mission editor (a
-local web page, in mission-editor/) with the map from your game files.
+missions-examples/. "sturmovik --mission-editor" opens the mission editor in
+your browser (served by the game, on this computer only), with the map from
+your game files; it saves into the missions folder.
 README-project.md, "Mods", has the details.
 
 Sturmovik is free software under the GNU GPL, version 3 or later

@@ -1,0 +1,14 @@
+CivetWeb 1.16, unmodified.
+
+Release: v1.16 (commit d7ba35bbb649209c66e582d5a0244ba988a15159), 2023-04-10
+URL:     https://github.com/civetweb/civetweb/archive/refs/tags/v1.16.tar.gz
+sha256:  f0e471c1bf4e7804a6cfb41ea9d13e7d623b2bcc7bc1e2a4dd54951a24d60285
+Licence: MIT (LICENSE.md)
+
+Files: src/civetweb.c, the src/*.inl it includes with our options, include/civetweb.h, LICENSE.md and
+CREDITS.md. Left out: TLS, HTTP/2, zlib, Lua and Duktape parts, timers, the C++ wrapper, the
+stand-alone server.
+
+Built (CMakeLists.txt) with NO_SSL, NO_CGI, NO_FILES and NO_CACHING; not in the classic Win98/XP
+build. Only the mission editor's server (src/mods/cm_server.c) uses it. Its begin_request callback
+answers every request, so CivetWeb's own file, directory and form code is never reached.

@@ -20,8 +20,11 @@
 #endif
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -173,10 +176,12 @@ int plat_list_dir(const char *dir, const char *ext, char ***names)
  * still be stopped from the terminal. */
 #ifdef _WIN32
 static volatile LONG g_breaks;
+static volatile LONG g_soft;
 static BOOL WINAPI on_console_ctrl(DWORD ev)
 {
     if (ev != CTRL_C_EVENT && ev != CTRL_BREAK_EVENT) return FALSE; /* close/logoff: default */
     if (InterlockedIncrement(&g_breaks) >= 2) ExitProcess(128 + 2);
+    if (g_soft) return TRUE; /* plat_break_requested sees it */
     return FALSE; /* the first one: on to the CRT's handler, which raises SIGINT for SDL */
 }
 
@@ -185,6 +190,9 @@ void plat_break_handler_install(void)
     /* handlers added later run first: this one sits in front of the CRT/SDL SIGINT handler */
     SetConsoleCtrlHandler(on_console_ctrl, TRUE);
 }
+
+void plat_break_soft(void) { g_soft = 1; }
+bool plat_break_requested(void) { return g_soft && g_breaks > 0; }
 
 /* The program is linked as a GUI application (no console window when started from Explorer).
  * Started from a console, attach to it so that messages and --export-save - still show there;
@@ -233,9 +241,11 @@ void plat_os_init(void)
 #else
 static struct sigaction g_prev_sigint, g_prev_sigterm;
 static volatile sig_atomic_t g_signals;
+static volatile sig_atomic_t g_soft;
 static void on_signal(int sig)
 {
     if (++g_signals >= 2) _exit(128 + sig);
+    if (g_soft) return; /* plat_break_requested sees it */
     const struct sigaction *prev = sig == SIGINT ? &g_prev_sigint : &g_prev_sigterm;
     if (!(prev->sa_flags & SA_SIGINFO) && prev->sa_handler != SIG_DFL && prev->sa_handler != SIG_IGN) prev->sa_handler(sig);
     else _exit(128 + sig);
@@ -250,5 +260,42 @@ void plat_break_handler_install(void)
     sigaction(SIGTERM, &sa, &g_prev_sigterm);
 }
 
+void plat_break_soft(void) { g_soft = 1; }
+bool plat_break_requested(void) { return g_soft && g_signals > 0; }
+
 void plat_os_init(void) {}
+
+/* ---- the default browser ------------------------------------------------------------------
+ * Not SDL_OpenURL: it reports success as soon as xdg-open has been started, whatever xdg-open
+ * then does, so a failure was silent. (It also opens a file:// page by the handler of the file's
+ * type, text/html, which need not be a browser at all; an http:// URL goes to the browser.) */
+#ifndef __APPLE__
+bool plat_open_url(const char *url)
+{
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        setsid();
+        int nul = open("/dev/null", O_RDWR);
+        if (nul >= 0) dup2(nul, 0), dup2(nul, 1); /* (its errors still show on stderr) */
+        signal(SIGPIPE, SIG_DFL);
+        unsetenv("LD_PRELOAD"); /* (Steam's overlay: browsers do not start with it) */
+        execlp("xdg-open", "xdg-open", url, (char *)NULL);
+        _exit(127);
+    }
+    for (int i = 0; i < 100; i++) { /* at most 5 s: xdg-open hands the URL on and ends */
+        int st;
+        pid_t r = waitpid(pid, &st, WNOHANG);
+        if (r < 0) return false;
+        if (r > 0) {
+            if (WIFEXITED(st) && WEXITSTATUS(st) == 0) return true;
+            if (WIFEXITED(st) && WEXITSTATUS(st) == 127) fprintf(stderr, "xdg-open: not found\n");
+            else fprintf(stderr, "xdg-open failed (status %d)\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+            return false;
+        }
+        nanosleep(&(struct timespec){0, 50 * 1000000L}, NULL);
+    }
+    return true; /* still running: on some desktops it is the browser itself */
+}
+#endif
 #endif

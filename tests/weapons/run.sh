@@ -15,7 +15,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 : "${SU25_UNP:=$REPO/build/re/SU25_UNP.EXE}"
 OUT=${WTEST_DIR:-$REPO/build/wtest}
 mkdir -p "$OUT"
-SRCS="$(ls "$REPO"/src/*.c "$REPO"/src/mods/*.c | grep -v '/main\.c$') $(ls "$REPO"/third_party/*/*.c 2>/dev/null || true)"
+SRCS="$(ls "$REPO"/src/*.c "$REPO"/src/mods/*.c | grep -vE '/(main|cm_server|proc)\.c$') $(ls "$REPO"/third_party/nuked-opl3/*.c 2>/dev/null || true)"
 CFLAGS="-O1 -g -std=gnu17 -Wall -Wextra -Wno-unused-parameter -I$REPO/src"
 export SU25_DATA SU25_UNP WSHIM="$OUT/libwshim.so"
 what=${1:-all}

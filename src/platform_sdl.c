@@ -35,7 +35,9 @@ static bool window_hotkey(const SDL_Event *e)
 }
 
 const char *plat_base_path(void) { return SDL_GetBasePath(); }
-bool plat_open_url(const char *url) { return SDL_OpenURL(url); } /* (xdg-open, the shell, open) */
+#if defined(_WIN32) || defined(__APPLE__)
+bool plat_open_url(const char *url) { return SDL_OpenURL(url); } /* (the shell, open) */
+#endif /* (Linux: platform_os.c, with xdg-open's exit status) */
 
 int plat_init(const char *title, int scale, bool headless)
 {

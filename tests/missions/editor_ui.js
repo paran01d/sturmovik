@@ -7,67 +7,17 @@
  * add a waypoint, a destroy objective, texts, mark it a target; the mission the page then saves is
  * written to OUT-MISSION.json (for sturmovik --validate-mission). Prints "name ok" / "FAIL" lines. */
 "use strict";
-const { spawn } = require("child_process");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const { browse, sleep } = require("./cdp.js");
 
 const [chrome, dir, outMission, shot] = process.argv.slice(2);
 let fail = 0;
 const ok = (n, d) => console.log(n + " ok" + (d ? " (" + d + ")" : ""));
 const bad = (n, d) => { console.log(n + " FAIL: " + d); fail = 1; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
-  const prof = fs.mkdtempSync(path.join(os.tmpdir(), "su-editor-"));
-  const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-    "--user-data-dir=" + prof, "--remote-debugging-port=0", "--window-size=1500,900", "--hide-scrollbars",
-    "file://" + path.resolve(dir, "index.html") + "#fit=world"], { stdio: "ignore" });
-  const cleanup = async () => {
-    try { proc.kill("SIGKILL"); } catch (e) { /* gone */ }
-    for (let i = 0; i < 20; i++) { /* (the browser may still be writing its profile) */
-      try { fs.rmSync(prof, { recursive: true, force: true }); return; } catch (e) { await sleep(100); }
-    }
-  };
-  try {
-    let port = null;
-    for (let i = 0; i < 100 && !port; i++) {
-      await sleep(100);
-      try { port = fs.readFileSync(path.join(prof, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) { /* not yet */ }
-    }
-    if (!port) throw new Error("the browser did not start");
-    let target = null;
-    for (let i = 0; i < 50 && !target; i++) {
-      const list = await (await fetch("http://127.0.0.1:" + port + "/json")).json();
-      target = list.find((t) => t.type === "page" && t.url.startsWith("file:"));
-      if (!target) await sleep(100);
-    }
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-    let id = 0;
-    const pending = new Map();
-    const errors = [];
-    ws.onmessage = (m) => {
-      const msg = JSON.parse(m.data);
-      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-      if (msg.method === "Runtime.exceptionThrown") errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
-    };
-    const send = (method, params) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
-    const js = async (expr) => {
-      const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
-      if (r.result.exceptionDetails) throw new Error(expr + ": " + (r.result.exceptionDetails.exception?.description || "error"));
-      return r.result.result.value;
-    };
-    const mouse = async (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    const click = async (x, y) => { await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y); await sleep(50); };
-    const key = async (k) => { /* a character (r), or a named key (Escape) */
-      const named = k.length > 1, vk = named ? { Escape: 27, Delete: 46 }[k] : k.toUpperCase().charCodeAt(0);
-      await send("Input.dispatchKeyEvent", named ? { type: "rawKeyDown", key: k, code: k, windowsVirtualKeyCode: vk }
-        : { type: "keyDown", key: k, text: k, windowsVirtualKeyCode: vk });
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: named ? k : "Key" + k.toUpperCase(), windowsVirtualKeyCode: vk });
-      await sleep(50);
-    };
-    await send("Runtime.enable");
+  await browse(chrome, "file://" + path.resolve(dir, "index.html") + "#fit=world", async ({ send, js, mouse, click, key, errors }) => {
     for (let i = 0; i < 50 && !(await js("!!(window.SU_EDITOR && SU_EDITOR.state.data)")); i++) await sleep(100);
 
     if (await js("SU_EDITOR.state.data.types.length > 50 && document.querySelectorAll('#palette button').length > 50")) ok("ui_map_data", "palette filled from the export");
@@ -128,10 +78,7 @@ async function main() {
     }
     if (errors.length) bad("ui_no_script_errors", errors.join("; "));
     else ok("ui_no_script_errors");
-    ws.close();
-  } finally {
-    await cleanup();
-  }
+  });
 }
 
 main().then(() => process.exit(fail), (e) => { console.log("editor_ui FAIL: " + e.message); process.exit(1); });

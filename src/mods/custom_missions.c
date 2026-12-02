@@ -50,6 +50,8 @@ void custom_missions_add_dir(const char *dir)
     if (g_ndirs < MAX_DIRS) g_dirs[g_ndirs++] = dir;
 }
 
+const char *custom_missions_dir(int i) { return i < g_ndirs ? g_dirs[i] : NULL; }
+
 static void missions_dir(char *out, size_t n) { plat_config_path(out, n, "missions"); }
 
 static bool load_checked(const char *path, cmission *m, char *err, size_t n)

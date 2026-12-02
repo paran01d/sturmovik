@@ -1,6 +1,7 @@
 /* Sturmovik mission editor: the page (index.html). The model (positions, checks, the file's text)
  * is model.js; the map data comes from the player's own game files (sturmovik --mission-editor /
- * --export-world). No network, no build step. */
+ * --export-world). Served by the game, server.js adds its missions folder, its own checks and the
+ * game itself; opened as a file it works alone and saves by download. No build step. */
 (function () {
   "use strict";
   const M = window.MissionModel;
@@ -42,12 +43,23 @@
     s.className = cls || "";
   }
   let problems = [];
+  let game = null; /* served: the game's own check: [] = flyable, [{line, text, source}], null = not known */
+  const onChange = []; /* server.js: called after every change */
+  function badge() {
+    const b = $("nprob"), n = problems.length + (game ? game.length : 0);
+    b.textContent = n;
+    b.className = "badge" + (n ? " bad" : "");
+  }
+  function setGame(list) {
+    game = list;
+    badge();
+    if (S.tab === "problems") panel();
+  }
   function changed(redrawPanel) {
     problems = M.checkMission(S.m, S.data, window.MISSION_SCHEMA);
-    const b = $("nprob");
-    b.textContent = problems.length;
-    b.className = "badge" + (problems.length ? " bad" : "");
+    badge();
     store("draft", JSON.stringify(S.m));
+    for (const f of onChange) f();
     draw();
     if (redrawPanel !== false) panel();
   }
@@ -611,6 +623,15 @@
       const exe = d.program || "sturmovik";
       const q = (s) => (/[\s"]/.test(s) ? "\"" + s.replace(/"/g, "\\\"") + "\"" : s);
       const cmd = (title, line) => el("div", {}, el("h2", {}, title), el("div", { class: "cmd" }, el("code", {}, line), el("button", { onclick: () => copy(line, "copied") }, "Copy")));
+      const served = window.SU_EDITOR && window.SU_EDITOR.server;
+      if (served) return [
+        el("p", { class: "hint" }, "Saves into ", el("code", {}, dir), " and starts the game in its own window:"),
+        el("div", { class: "row" }, el("button", { class: "primary", onclick: () => served.run("fly") }, "Fly it"), el("button", { onclick: () => served.run("explore") }, "Explore")),
+        el("p", { class: "hint" }, "Exploring, M drops a marker; the editor offers it for import within a few seconds. The same from a terminal:"),
+        cmd("Fly it from its briefing", exe + " --custom-mission " + q(file)),
+        cmd("Explore its map", exe + " --explore " + q(file)),
+        cmd("Check it against your game files", exe + " --validate-mission " + q(file)),
+      ];
       return [
         field("File name", el("input", { type: "text", value: S.filename, onchange: (e) => { S.filename = e.target.value.replace(/[\\/]/g, "") || "my-mission.json"; if (!/\.json$/i.test(S.filename)) S.filename += ".json"; store("filename", S.filename); panel(); } })),
         el("p", { class: "hint" }, "Save downloads the file; put it in ", el("code", {}, dir), " (the Custom missions page lists that folder). Then:"),
@@ -622,6 +643,10 @@
       ];
     },
     problems() {
+      const out = game === null ? [] : game.length
+        ? game.map((g) => el("div", { class: "prob game" }, el("span", { class: "p" }, "The game: "), g.text, g.source ? el("pre", {}, g.line + ": " + g.source) : null))
+        : [el("p", { class: "game-ok" }, "The game accepts this mission.")];
+      if (game !== null) return out.concat(problems.map((p) => el("div", { class: "prob" }, el("span", { class: "p" }, p.path), ": " + p.message)));
       if (!problems.length) return [el("p", {}, "No problems found. ", el("span", { class: "hint" }, "(sturmovik --validate-mission has the last word: it checks against your game files.)"))];
       return problems.map((p) => el("div", { class: "prob" }, el("span", { class: "p" }, p.path), ": " + p.message));
     },
@@ -673,8 +698,15 @@
     else fallback();
   }
 
-  $("b-new").onclick = () => { if (confirm("Start a new mission? Unsaved changes are lost.")) setMission(M.newMission(S.m.year), "my-mission.json"); };
-  $("f-mission").onchange = (e) => readFile(e.target, (t, n) => { setMission(JSON.parse(t), n); status("opened " + n, "good"); });
+  /* a mission that takes the open one's place: served, it gets a free name in the folder */
+  function adopt(m, name) {
+    const sv = window.SU_EDITOR.server;
+    if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error("not a mission");
+    if (sv && !sv.leave()) throw new Error("not opened");
+    if (sv) sv.adopt(m, name); else setMission(m, name);
+  }
+  $("b-new").onclick = () => { if (window.SU_EDITOR.server) window.SU_EDITOR.server.newMission(); else if (confirm("Start a new mission? Unsaved changes are lost.")) setMission(M.newMission(S.m.year), "my-mission.json"); };
+  $("f-mission").onchange = (e) => readFile(e.target, (t, n) => { adopt(JSON.parse(t), n); status("opened " + n, "good"); });
   $("f-data").onchange = (e) => readFile(e.target, (t, n) => { setData(M.parseDataFile(t)); status("map data from " + n, "good"); });
   $("f-markers").onchange = (e) => readFile(e.target, (t, n) => {
     S.markers = M.importMarkers(t);
@@ -685,14 +717,15 @@
   $("s-original").onchange = (e) => {
     const o = S.data && S.data.originals && S.data.originals[e.target.value];
     e.target.value = "";
-    if (o && confirm("Start from " + o.file + "? The current mission is replaced.")) {
-      setMission(M.fromOriginal(o), o.file.toLowerCase().replace(/\.s$/, "") + "-custom.json");
+    if (o && (window.SU_EDITOR.server || confirm("Start from " + o.file + "? The current mission is replaced."))) {
+      try { adopt(M.fromOriginal(o), o.file.toLowerCase().replace(/\.s$/, "") + "-custom.json"); } catch (err) { status(err.message, "bad"); return; }
       S.tab = "objectives";
       panel();
       status("imported " + o.file + ": now set the objectives", "good");
     }
   };
   $("b-save").onclick = () => {
+    if (window.SU_EDITOR.server) { window.SU_EDITOR.server.save(); return; }
     const blob = new Blob([M.formatMission(S.m)], { type: "application/json" });
     const a = el("a", { href: URL.createObjectURL(blob), download: S.filename });
     document.body.append(a);
@@ -730,5 +763,5 @@
   changed();
   if (S.data) status("map data: " + (S.data.source || "editor-data.js"), "good");
   else status("no map data loaded");
-  window.SU_EDITOR = { state: S, setMission, setData, draw, panel }; /* (for the tests' screenshots) */
+  window.SU_EDITOR = { state: S, setMission, setData, draw, panel, status, el, onChange, setGame, server: null }; /* (server.js, the tests) */
 })();

@@ -85,10 +85,11 @@ jobs:
           cp README.md "dist/$NAME/README-project.md"
           cp packaging/su25-README.txt "dist/$NAME/su25/PUT-GAME-FILES-HERE.txt"
           mkdir -p "dist/$NAME/mission-editor" "dist/$NAME/missions-examples" # --mission-editor copies it
-          cp tools/mission-editor/{index.html,editor.css,editor.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
+          cp tools/mission-editor/{index.html,editor.css,editor.js,server.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
           cp docs/examples/*.json "dist/$NAME/missions-examples/"
           [ -f LICENSE ] && cp LICENSE "dist/$NAME/licenses/LICENSE"
           cp third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
+          cp third_party/civetweb/LICENSE.md "dist/$NAME/licenses/CivetWeb.txt"
           cp "$RUNNER_TEMP/sdl-src/LICENSE.txt" "dist/$NAME/licenses/SDL3.txt" 2>/dev/null \
             || curl -fsSL "https://raw.githubusercontent.com/libsdl-org/SDL/$SDL_TAG/LICENSE.txt" -o "dist/$NAME/licenses/SDL3.txt"
           tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
@@ -177,7 +178,7 @@ jobs:
         run: |
           dlls=$("$MINGW_ROOT/bin/llvm-objdump" -p build/win64/sturmovik.exe | sed -n 's/^ *DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u)
           echo "$dlls"
-          bad=$(grep -vxE 'kernel32\.dll|user32\.dll|gdi32\.dll|winmm\.dll|advapi32\.dll|ole32\.dll|oleaut32\.dll|setupapi\.dll|shell32\.dll|imm32\.dll|version\.dll|api-ms-win-crt-[a-z0-9-]+\.dll' <<<"$dlls" || true)
+          bad=$(grep -vxE 'kernel32\.dll|user32\.dll|gdi32\.dll|winmm\.dll|ws2_32\.dll|advapi32\.dll|ole32\.dll|oleaut32\.dll|setupapi\.dll|shell32\.dll|imm32\.dll|version\.dll|api-ms-win-crt-[a-z0-9-]+\.dll' <<<"$dlls" || true)
           if [ -n "$bad" ]; then echo "unexpected DLL imports: $bad"; exit 1; fi
 
       - name: Smoke test under Wine (no game data needed)
@@ -201,10 +202,11 @@ jobs:
           cp README.md "dist/$NAME/README-project.md"
           crlf packaging/su25-README.txt "dist/$NAME/su25/PUT-GAME-FILES-HERE.txt"
           mkdir -p "dist/$NAME/mission-editor" "dist/$NAME/missions-examples" # --mission-editor copies it
-          cp tools/mission-editor/{index.html,editor.css,editor.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
+          cp tools/mission-editor/{index.html,editor.css,editor.js,server.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
           for f in docs/examples/*.json; do crlf "$f" "dist/$NAME/missions-examples/$(basename "$f")"; done
           crlf LICENSE "dist/$NAME/licenses/LICENSE.txt"
           crlf third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
+          crlf third_party/civetweb/LICENSE.md "dist/$NAME/licenses/CivetWeb.txt"
           if [ -f "$RUNNER_TEMP/sdl-src/LICENSE.txt" ]; then crlf "$RUNNER_TEMP/sdl-src/LICENSE.txt" "dist/$NAME/licenses/SDL3.txt"
           else curl -fsSL "https://raw.githubusercontent.com/libsdl-org/SDL/$SDL_TAG/LICENSE.txt" -o "$RUNNER_TEMP/SDL3.txt" \
             && crlf "$RUNNER_TEMP/SDL3.txt" "dist/$NAME/licenses/SDL3.txt"; fi
@@ -273,7 +275,7 @@ jobs:
           cp README.md "dist/$NAME/README-project.md"
           crlf packaging/su25-README.txt "dist/$NAME/su25/PUT-GAME-FILES-HERE.txt"
           mkdir -p "dist/$NAME/mission-editor" "dist/$NAME/missions-examples" # --mission-editor copies it
-          cp tools/mission-editor/{index.html,editor.css,editor.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
+          cp tools/mission-editor/{index.html,editor.css,editor.js,server.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
           for f in docs/examples/*.json; do crlf "$f" "dist/$NAME/missions-examples/$(basename "$f")"; done
           crlf LICENSE "dist/$NAME/licenses/LICENSE.txt"
           crlf third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"

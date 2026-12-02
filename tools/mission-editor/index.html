@@ -15,13 +15,31 @@
   <label class="btn" title="The markers explore mode dropped (explore-markers.json)">Import markers<input type="file" id="f-markers" accept=".json" hidden></label>
   <select id="s-original" title="Start from an original mission's placements and texts (from your map data)"><option value="">Import original...</option></select>
   <span class="sep"></span>
+  <span class="served-only" id="sv-name"><span id="sv-file"></span><span id="sv-dot" class="dot-unsaved" title="Unsaved changes" hidden> &#9679;</span></span>
   <button id="b-save" class="primary" title="Download the mission file">Save (download)</button>
   <button id="b-copy" title="Copy the mission JSON to the clipboard">Copy JSON</button>
+  <button id="sv-fly" class="served-only" title="Save, then fly it from its briefing (the game starts in its own window)">Fly it</button>
+  <button id="sv-explore" class="served-only" title="Save, then fly freely over its map; M drops markers">Explore</button>
+  <button id="sv-close" class="served-only" title="Stop the editor's server">Close editor</button>
   <span id="status" role="status"></span>
 </header>
 
 <main>
   <aside id="left">
+    <section class="served-only">
+      <h2>Missions</h2>
+      <ul id="sv-list" class="list"></ul>
+      <div class="modes">
+        <button id="sv-new" title="A new mission in the folder">New</button>
+        <button id="sv-dup" title="Save a copy under another name and open it">Duplicate</button>
+        <button id="sv-del" class="danger" title="Delete the open mission's file">Delete</button>
+      </div>
+      <div id="sv-markers" hidden>
+        <button id="sv-import" title="Show the markers dropped in explore mode (M) on the map">Import markers</button>
+        <button id="sv-clear" class="danger" title="Delete the markers file">Clear</button>
+      </div>
+      <div class="hint" id="sv-dir"></div>
+    </section>
     <section>
       <h2>Place</h2>
       <div class="modes">
@@ -66,7 +84,8 @@
 <script src="jsonschema.js"></script>
 <script src="schema.js"></script>
 <script src="model.js"></script>
-<script src="editor-data.js" onerror="void 0"></script>
+<script src="editor-data.js"></script>
 <script src="editor.js"></script>
+<script src="server.js"></script>
 </body>
 </html>
