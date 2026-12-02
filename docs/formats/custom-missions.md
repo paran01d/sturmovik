@@ -169,11 +169,15 @@ sessions.
   The coordinates under the pointer are world units, as in the file.
 * **Objects**: pick a type in the palette (its colour says enemy or friendly), click the map to place
   it. Drag to move (an object placed relative to a place or another object keeps that, with a new
-  offset), R / E turn it 15 degrees, Delete removes it. The Objects tab edits the rest: id, type,
-  position, heading, target, friendly, group, difficulty (`min_tier`), slot and variants.
+  offset), R / E turn it 15 degrees, Delete removes it. Each gets an id by itself (`truck-1`), the
+  name objectives use; renaming it updates them. The Objects tab edits the rest: id, type,
+  position, heading, "Counts as a target" (`target`), friendly, group, difficulty (`min_tier`), slot and variants.
   Targets have a yellow ring, objects gated by difficulty a dashed outline.
 * **Waypoints**: the Waypoint tool, then click; names, positions and variants in the Waypoints tab.
-* **Objectives**, **Texts** (briefing and debriefing, per variant if you like, with a character
+* **Objectives**: link one to its object or group with the list, or "Pick on map" and a click (Esc
+  cancels). A clicked objective has its objects ringed in blue on the map; an object's form says
+  which objectives use it.
+* **Texts** (briefing and debriefing, per variant if you like, with a character
   count), **Mission** (title, year, variants, start and landing, the world's random objects).
 * **Problems**: the mission checked against the JSON Schema and the references the game checks,
   live; `--validate-mission` has the last word.

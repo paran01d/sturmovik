@@ -251,7 +251,7 @@
     let n = 0;
     m.objects = (o.objects || []).map((q) => {
       const r = { type: q.type, x: q.x, z: q.z };
-      if (q.target) r.id = "target" + ++n;
+      if (q.target) r.id = "target" + ++n; /* the others: ids below, after these */
       if (q.heading) r.heading = q.heading;
       if (q.target) r.target = true;
       if (q.friendly) r.friendly = true;
@@ -260,6 +260,7 @@
       if (q.variants) r.variants = q.variants;
       return r;
     });
+    for (const r of m.objects) if (!r.id) r.id = freeId(m, r.type);
     const b = o.briefing || [];
     m.briefing = b.length > 1 ? b : b[0] || "";
     /* the overlay's pool: success, partial, failure (as most originals order it), one set per
@@ -272,7 +273,41 @@
     return m;
   }
 
-  const api = { parseDataFile, worldOf, resolvePos, findPlace, findAirbase, startPos, checkMission, semanticChecks,
+  /* a free id for an object of this type: "truck-1", "truck-2"... (no object's id or group) */
+  function freeId(m, type) {
+    const base = String(type || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "object";
+    const used = new Set((m.objects || []).flatMap((o) => [o.id, o.group]).filter(Boolean).map((s) => String(s).toLowerCase()));
+    for (let n = 1; ; n++) if (!used.has(base + "-" + n)) return base + "-" + n;
+  }
+
+  /* give object o the id `id` ("" = none); what named its old id follows, unless that name still
+   * means something else (another object's id, or a group) */
+  function renameId(m, o, id) {
+    const old = o.id;
+    if (id) o.id = id; else delete o.id;
+    if (!old || !id || old === id) return;
+    const left = (m.objects || []).some((q) => q.id === old || q.group === old);
+    if (left) return;
+    for (const q of (m.objects || []).concat(m.waypoints || [])) if (q.near === old) q.near = id;
+    for (const g of m.objectives || []) {
+      for (const k of ["targets", "target", "objects"]) if (g[k] === old) g[k] = id;
+      if (g.pickup && g.pickup.by === old) g.pickup.by = id;
+    }
+  }
+
+  /* the key an objective names its objects with (null: none) */
+  const goalKey = (g) => ({ destroy: "targets", photograph: "target", protect: "objects" })[g.type] || null;
+  /* does objective g include object o? (as the game's goal_has; a pickup's helicopter too) */
+  function goalHas(g, o) {
+    const k = goalKey(g);
+    if (!k) return false;
+    if (g.pickup && g.pickup.by && o.id === g.pickup.by) return true;
+    const what = g[k] || (k === "targets" ? "all" : "");
+    if (what === "all") return !!o.target;
+    return !!what && (o.id === what || o.group === what);
+  }
+
+  const api = { freeId, renameId, goalKey, goalHas, parseDataFile, worldOf, resolvePos, findPlace, findAirbase, startPos, checkMission, semanticChecks,
     formatMission, importMarkers, newMission, fromOriginal, inVariant, nVariants };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MissionModel = api;

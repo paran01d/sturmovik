@@ -21,6 +21,8 @@
   const S = {
     data: window.SU_EDITOR_DATA || null,
     m: M.newMission(1991),
+    goal: -1, /* the objective whose objects are ringed on the map */
+    pick: null, /* picking on the map: {g, obj, key} (obj[key] = the clicked object's id) */
     sel: null, /* {kind: "object" | "waypoint" | "marker", i} */
     mode: "select",
     placeType: null,
@@ -141,6 +143,8 @@
     const x = sx(p.x), y = sy(p.z);
     const t = typeInfo(o.type) || { kind: "vehicle", enemy: true };
     const sel = S.sel && S.sel.kind === "object" && S.sel.i === i;
+    const g = S.tab === "objectives" ? (S.m.objectives || [])[S.goal] : null;
+    const inGoal = !!g && M.goalHas(g, o);
     const r = 6;
     cx.save();
     cx.translate(x, y);
@@ -162,8 +166,9 @@
     }
     cx.restore();
     if (o.target) { cx.strokeStyle = "#ffd84a"; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + 4, 0, Math.PI * 2); cx.stroke(); cx.lineWidth = 1; }
+    if (inGoal) { cx.strokeStyle = "#3fe0ff"; cx.lineWidth = 3; cx.beginPath(); cx.arc(x, y, r + 8, 0, Math.PI * 2); cx.stroke(); cx.lineWidth = 1; }
     if (sel) { cx.strokeStyle = "#fff"; cx.setLineDash([3, 3]); cx.strokeRect(x - r - 7, y - r - 7, 2 * r + 14, 2 * r + 14); cx.setLineDash([]); }
-    if (S.view.s > 0.03 || sel) label(o.id || o.type, x + r + 4, y + 4, "#fff");
+    if (S.view.s > 0.03 || sel || inGoal) label(o.id || o.type, x + r + 4, y + 4, "#fff");
   }
 
   function drawWaypoint(w, i, n) {
@@ -281,7 +286,7 @@
     const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     const x = Math.round(wx(px)), z = Math.round(wz(py));
     if (e.button === 0 && S.mode === "place" && S.placeType) {
-      const o = { type: S.placeType, x, z };
+      const o = { id: M.freeId(S.m, S.placeType), type: S.placeType, x, z };
       if (S.variant >= 0) o.variants = [S.variant];
       S.m.objects = S.m.objects || [];
       S.m.objects.push(o);
@@ -304,6 +309,11 @@
       return;
     }
     const h = e.button === 0 ? hit(px, py) : null;
+    if (S.mode === "pick" && e.button === 0 && h) {
+      if (h.kind === "object") picked(S.m.objects[h.i]);
+      else status("That is not an object: click an object, or press Esc to cancel", "bad");
+      return;
+    }
     if (h) {
       S.sel = h;
       S.tab = h.kind === "object" ? "objects" : "waypoints";
@@ -343,7 +353,7 @@
   }, { passive: false });
   cv.addEventListener("keydown", (e) => {
     const o = S.sel && S.sel.kind === "object" ? S.m.objects[S.sel.i] : null;
-    if (e.key === "Escape") { setMode("select"); S.sel = null; panel(); draw(); }
+    if (e.key === "Escape") { if (S.mode === "pick") status("Pick cancelled"); setMode("select"); S.sel = null; panel(); draw(); }
     else if ((e.key === "Delete" || e.key === "Backspace") && S.sel && S.sel.kind !== "marker") {
       removeSelected();
     } else if (o && (e.key === "r" || e.key === "e")) {
@@ -364,7 +374,30 @@
     changed();
   }
 
+  /* "Pick on map": the next object clicked becomes obj[key] of objective g */
+  function startPick(g, obj, key) {
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); /* a field being typed in commits first */
+    S.goal = (S.m.objectives || []).indexOf(g);
+    setMode("pick");
+    S.pick = { g, obj, key };
+    status("Click an object on the map (Esc cancels)", "good");
+    panel();
+    draw();
+    cv.focus();
+  }
+  function picked(o) {
+    const p = S.pick;
+    setMode("select");
+    if (!p || !(S.m.objectives || []).includes(p.g)) { panel(); return; } /* another mission was opened meanwhile */
+    if (!o.id) o.id = M.freeId(S.m, o.type);
+    p.obj[p.key] = o.id;
+    S.sel = { kind: "object", i: S.m.objects.indexOf(o) };
+    status("Linked to " + o.id, "good");
+    changed();
+  }
+
   function setMode(mode, type) {
+    if (mode !== "pick") S.pick = null;
     S.mode = mode;
     S.placeType = type || null;
     for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === mode);
@@ -488,6 +521,15 @@
     return ul;
   }
 
+  /* the numbers of the objectives that include an object */
+  function usedBy(o) { return (S.m.objectives || []).map((g, i) => (M.goalHas(g, o) ? i + 1 : 0)).filter(Boolean); }
+  function usage(o) {
+    const used = usedBy(o);
+    if (!used.length) return el("p", { class: "hint linked" }, "No objective uses this object");
+    return el("p", { class: "hint linked" }, "Used by ", ...used.map((n) => el("button", { onclick: () => { S.goal = n - 1; S.tab = "objectives"; panel(); draw(); } },
+      "objective " + n + ": " + S.m.objectives[n - 1].type)));
+  }
+
   const TABS = {
     mission() {
       const m = S.m;
@@ -510,24 +552,26 @@
     objects() {
       const objs = S.m.objects || [];
       const out = [el("p", { class: "hint" }, "Pick a type on the left and click the map to place it. Drag to move; R / E turn 15 degrees; Delete removes.")];
-      out.push(list(objs, "object", (o) => [el("span", {}, o.id || "(" + o.type + ")"), el("span", { class: "k" }, o.id ? o.type : ""), o.target ? el("span", { class: "k" }, "target") : null]));
+      out.push(list(objs, "object", (o) => [el("span", {}, o.id || "(" + o.type + ")"), el("span", { class: "k" }, o.id ? o.type : ""), usedBy(o).length ? el("span", { class: "k" }, "objective " + usedBy(o).join(", ")) : o.target ? el("span", { class: "k" }, "target") : null]));
       const o = S.sel && S.sel.kind === "object" ? objs[S.sel.i] : null;
       if (!o) return out;
       const types = S.data ? S.data.types.map((t) => [t.name, t.name + " (" + t.kind + ")"]) : [[o.type, o.type]];
       if (!types.some(([n]) => n === o.type)) types.unshift([o.type, o.type + " (unknown)"]);
       out.push(el("div", { class: "card" }, el("h3", {}, "objects[" + S.sel.i + "]"),
-        field("Id", text(o, "id", { max: 39, ph: "a name to refer to it" })),
+        field("Id", el("input", { type: "text", value: o.id || "", maxlength: 39, placeholder: "a name for objectives to use",
+          onchange: (e) => { M.renameId(S.m, o, e.target.value); changed(); } }), "The name objectives use for this object; renaming it updates them"),
+        usage(o),
         field("Type", select(o, "type", types)),
         ...positionFields(o),
         field("Heading", num(o, "heading", { min: -360, max: 360 }), "Degrees"),
-        field("Target", check(o, "target"), "A mission target (attr 0x85)"),
+        field("Counts as a target", check(o, "target"), "Counted by a Destroy objective set to \"every target\" (attr 0x85). Objects an objective names directly don't need it."),
         field("Friendly", check(o, "friendly"), "On the player's side (attr 0x87)"),
-        field("Group", text(o, "group", { max: 39 })),
+        field("Group", text(o, "group", { max: 39, ph: "same name = one group" }), "Give several objects the same group to link them all to one objective"),
         field("Difficulty", select(o, "min_tier", [["", "always"], ["1", "tier 1 and up (0x82)"], ["3", "tier 3 and up (0x83)"]], (v) => { if (v) o.min_tier = Number(v); else delete o.min_tier; })),
         field("Slot", select(o, "slot", [["", "none"], ...[0, 1, 2, 3, 4].map((s) => [s, "slot " + s + "  {place:" + s + "}"])], (v) => { if (v === "") delete o.slot; else o.slot = Number(v); })),
         variantsBox(o),
         el("div", { class: "row" },
-          el("button", { onclick: () => { const c = JSON.parse(JSON.stringify(o)); delete c.id; if (typeof c.x === "number") { c.x += 150; } else c.dx = (c.dx || 0) + 150; S.m.objects.splice(S.sel.i + 1, 0, c); S.sel.i++; changed(); } }, "Duplicate"),
+          el("button", { onclick: () => { const c = JSON.parse(JSON.stringify(o)); c.id = M.freeId(S.m, o.type); if (typeof c.x === "number") { c.x += 150; } else c.dx = (c.dx || 0) + 150; S.m.objects.splice(S.sel.i + 1, 0, c); S.sel.i++; changed(); } }, "Duplicate"),
           el("button", { class: "danger", onclick: removeSelected }, "Delete"))));
       return out;
     },
@@ -550,32 +594,39 @@
         S.markers.forEach((k, i) => ul.append(el("li", { class: S.sel && S.sel.kind === "marker" && S.sel.i === i ? "sel" : "" },
           el("span", { onclick: () => { S.sel = { kind: "marker", i }; S.view.cx = k.x; S.view.cz = k.z; panel(); draw(); } }, k.name + (k.year ? " (" + k.year + ")" : "")),
           el("button", { title: "A waypoint here", onclick: () => { S.m.waypoints = S.m.waypoints || []; S.m.waypoints.push({ name: k.name.toUpperCase().slice(0, 15), x: k.x, z: k.z }); changed(); } }, "+ waypoint"),
-          el("button", { title: "The selected palette type here (or a TRUCK)", onclick: () => { S.m.objects = S.m.objects || []; const o = { type: S.placeType || "TRUCK", x: k.x, z: k.z }; if (k.heading) o.heading = k.heading; S.m.objects.push(o); changed(); } }, "+ object"))));
+          el("button", { title: "The selected palette type here (or a TRUCK)", onclick: () => { S.m.objects = S.m.objects || []; const type = S.placeType || "TRUCK", o = { id: M.freeId(S.m, type), type, x: k.x, z: k.z }; if (k.heading) o.heading = k.heading; S.m.objects.push(o); changed(); } }, "+ object"))));
         out.push(ul);
       }
       return out;
     },
     objectives() {
       const gs = S.m.objectives || (S.m.objectives = []);
-      const ids = [...new Set((S.m.objects || []).flatMap((o) => [o.id, o.group]).filter(Boolean))];
+      const objs = S.m.objects || [];
+      const groups = [...new Set(objs.map((o) => o.group).filter(Boolean))];
+      const names = [...new Map(objs.filter((o) => o.id && !groups.includes(o.id)).map((o) => [o.id, o.id + " (" + o.type + ")"]))]
+        .concat(groups.map((k) => [k, "group " + k + " (" + objs.filter((o) => o.group === k || o.id === k).length + " objects)"]));
+      const ids = names.map(([v]) => v);
       const wpn = (S.m.waypoints || []).map((w) => [w.name, w.name]);
-      const idOpts = (cur, extra) => { const o = (extra || []).concat(ids.map((i) => [i, i])); if (cur && !o.some(([v]) => v === cur)) o.unshift([cur, cur + " (missing)"]); return o; };
+      const idOpts = (cur, extra) => { const o = (extra || []).concat(names); if (cur && !o.some(([v]) => v === cur)) o.unshift([cur, cur + " (missing)"]); return o; };
       const out = [el("p", { class: "hint" }, "Success: every objective done. Partial: some done or partly done. Failure: a required one failed, or nothing done.")];
+      out.push(el("p", { class: "hint" }, "Link an objective to an object: choose its Id in the list, or press Pick on map and click it. Click an objective to ring its objects on the map."));
+      const link = (g, obj, key, sel) => el("span", { class: "link" }, sel, el("button", { class: S.pick && S.pick.obj === obj && S.pick.key === key ? "on" : "",
+        title: "Then click the object on the map", onmousedown: (e) => e.preventDefault() /* keeps the focus: a blur would rebuild the panel under the click */, onclick: () => startPick(g, obj, key) }, "Pick on map"));
       gs.forEach((g, i) => {
         const rows = [];
         if (g.type === "destroy") {
-          rows.push(field("Targets", select(g, "targets", idOpts(g.targets, [["", "all targets"]]))));
+          rows.push(field("Destroy", link(g, g, "targets", select(g, "targets", idOpts(g.targets === "all" ? "" : g.targets, [["", "every object that counts as a target"]])))));
           rows.push(field("Count", num(g, "count", { min: 0 }), "Kills for success (empty: all)"));
           rows.push(field("Partial at", num(g, "partial", { min: 0 }), "Kills for a partial success (default 1)"));
         } else if (g.type === "photograph") {
-          rows.push(field("Target", select(g, "target", idOpts(g.target))));
+          rows.push(field("Photograph", link(g, g, "target", select(g, "target", idOpts(g.target, [["", "- choose an object -"]])))));
           rows.push(field("Photos", num(g, "photos", { min: 1, max: 100 }), "Camera shots of it locked (default 8)"));
           rows.push(field("Intact", select({ v: g.intact === false ? "0" : "1" }, "v", [["1", "must survive"], ["0", "may be destroyed"]], (v) => { if (v === "0") g.intact = false; else delete g.intact; })));
         } else if (g.type === "protect") {
-          rows.push(field("Objects", select(g, "objects", idOpts(g.objects))));
+          rows.push(field("Protect", link(g, g, "objects", select(g, "objects", idOpts(g.objects, [["", "- choose an object -"]])))));
           rows.push(field("Pickup", el("input", { type: "checkbox", checked: !!g.pickup, onchange: (e) => { if (e.target.checked) g.pickup = { by: "", at: (wpn[0] || [""])[0] }; else delete g.pickup; changed(); } }), "A helicopter flies to a waypoint, lands, waits and flies home"));
           if (g.pickup) {
-            rows.push(field("Helicopter", select(g.pickup, "by", idOpts(g.pickup.by, [["", "-"]]))));
+            rows.push(field("Helicopter", link(g, g.pickup, "by", select(g.pickup, "by", idOpts(g.pickup.by, [["", "-"]])))));
             rows.push(field("At waypoint", select(g.pickup, "at", wpn)));
             rows.push(field("Wait (s)", num(g.pickup, "wait", { min: 0, max: 600 })));
           }
@@ -583,13 +634,21 @@
           rows.push(field("At waypoint", select(g, "waypoint", [["", "the landing point"]].concat(wpn))));
         }
         rows.push(field("Required", select({ v: g.required === undefined ? "" : String(g.required) }, "v", [["", "default (" + (g.type === "protect" ? "yes" : "no") + ")"], ["true", "yes: failing it fails the mission"], ["false", "no"]], (v) => { if (v === "") delete g.required; else g.required = v === "true"; })));
-        out.push(el("div", { class: "card" }, el("h3", {}, (i + 1) + ". " + g.type, " ", el("button", { class: "danger", onclick: () => { gs.splice(i, 1); changed(); } }, "Remove")), ...rows));
+        const n = objs.filter((o) => M.goalHas(g, o)).length;
+        if (M.goalKey(g)) rows.push(el("p", { class: "hint linked" }, n ? "Linked to " + n + (n === 1 ? " object" : " objects") : "Not linked to any object yet"));
+        out.push(el("div", { class: "card goal" + (S.goal === i ? " on" : ""), onmousedown: (e) => {
+          S.goal = i;
+          for (const c of document.querySelectorAll("#panel .goal")) c.classList.toggle("on", c === e.currentTarget);
+          draw();
+        } }, el("h3", {}, (i + 1) + ". " + g.type, " ", el("button", { class: "danger", onclick: () => { gs.splice(i, 1); S.goal = -1; changed(); } }, "Remove")), ...rows));
       });
       out.push(el("div", { class: "row" }, ...["destroy", "photograph", "protect", "land"].map((t) => el("button", { onclick: () => {
         const g = { type: t };
-        if (t === "photograph") g.target = ids[0] || "";
-        if (t === "protect") g.objects = ids[0] || "";
+        const own = S.sel && S.sel.kind === "object" && objs[S.sel.i] && objs[S.sel.i].id; /* the selected object, if any */
+        if (t === "photograph") g.target = own || ids[0] || "";
+        if (t === "protect") g.objects = own || ids[0] || "";
         gs.push(g);
+        S.goal = gs.length - 1;
         changed();
       } }, "+ " + t))));
       return out;
@@ -680,6 +739,8 @@
   function setMission(m, name) {
     if (!m || typeof m !== "object") throw new Error("not a mission");
     S.m = m;
+    S.goal = -1;
+    if (S.mode === "pick") setMode("select");
     S.sel = null;
     S.variant = -1;
     if (name) S.filename = name, store("filename", name);

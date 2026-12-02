@@ -104,4 +104,18 @@ if (data && Array.isArray(data.originals) && data.originals.length === 31) {
     ok("original_import", "TANKS.S: " + m.objects.length + " objects, " + targets + " targets, 2 variants; only the objectives to set");
   else bad("original_import", JSON.stringify(left.slice(0, 4)) + " / " + m.objects.length + " objects, " + targets + " targets, variants " + m.variants);
 } else bad("original_import", "no originals in the data");
+{ /* ids and objectives */
+  const m = M.newMission(1991);
+  m.objects = [{ id: "truck-1", type: "TRUCK", x: 0, z: 0 }, { id: "a", type: "TRUCK", x: 0, z: 0, group: "g" }, { id: "b", type: "TRUCK", near: "a", group: "g", target: true }];
+  m.objectives = [{ type: "destroy" }, { type: "protect", objects: "g", pickup: { by: "a", at: "W" } }, { type: "photograph", target: "a" }];
+  const hits = (g) => m.objects.filter((o) => M.goalHas(g, o)).map((o) => o.id).join();
+  const links = m.objectives.map(hits).join("|");
+  const free = [M.freeId(m, "TRUCK"), M.freeId(m, "MAN WITH AK-47"), M.freeId(m, "?")].join();
+  M.renameId(m, m.objects[1], "lead");
+  const r = [m.objects[2].near, m.objectives[1].objects, m.objectives[1].pickup.by, m.objectives[2].target].join();
+  m.objects[0].id = "x"; m.objects[1].group = "x"; m.objectives[2].target = "x";
+  M.renameId(m, m.objects[0], "y"); /* "x" is still a group: its users keep it */
+  if (links === "b|a,b|a" && free === "truck-2,man-with-ak-47-1,object-1" && r === "lead,g,lead,lead" && m.objectives[2].target === "x") ok("object_links");
+  else bad("object_links", [links, free, r, m.objectives[2].target].join(" / "));
+}
 process.exit(fail);
