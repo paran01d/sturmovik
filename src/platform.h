@@ -52,6 +52,10 @@ void plat_set_pad_menu(bool menu);
  * while the window is not focused. */
 void plat_mouse_read(int *dx, int *dy, int *left, int *right);
 void plat_mouse_release(void);
+/* The mouse on a menu page (the setup screen; kept up to date by plat_poll_dos): where it is on the
+ * 320x200 screen (-1, -1 outside) and, when clicks isn't NULL, the left clicks since the last call.
+ * True when the system shows no pointer and the page should draw one. */
+bool plat_mouse_state(int *x, int *y, int *clicks);
 uint64_t plat_ticks_ms(void);
 void plat_delay(uint32_t ms);
 int plat_screenshot(const framebuffer *fb, const char *png_or_ppm_path);

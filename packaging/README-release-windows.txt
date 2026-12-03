@@ -35,6 +35,9 @@ and only DLLs that come with Windows are used. Windows SmartScreen may warn
 about an unknown publisher because the program is not signed: "More info",
 then "Run anyway".
 
+Setup: Setup.bat opens a screen
+to choose the mods (extras the original game does not have), then plays.
+
 Custom missions (a mod, off by default): mission files in the missions folder
 next to su25.cfg get their own page after the mission list; examples are in
 missions-examples/. "sturmovik --mission-editor" opens the mission editor in

@@ -19,9 +19,12 @@ static bool g_fullscreen;
 static int g_tex_w = SCREEN_W, g_tex_h = SCREEN_H; /* current texture / logical presentation */
 
 static bool g_mouse_on;
+static int g_menu_x = -1, g_menu_y = -1, g_menu_clicks; /* plat_mouse_state */
 static float g_mouse_x, g_mouse_y; /* movement since the last plat_mouse_read */
 static int g_mouse_l, g_mouse_r;   /* presses */
 
+static void menu_mouse_event(SDL_Event *e);
+static void mouse_event(const SDL_Event *e);
 static void pad_open_first(void);
 static bool pad_device_event(const SDL_Event *e);
 static int pad_event_code(const SDL_Event *e, bool menu);
@@ -80,6 +83,8 @@ void plat_shutdown(void)
     if (g_tex) SDL_DestroyTexture(g_tex);
     if (g_ren) SDL_DestroyRenderer(g_ren);
     if (g_win) SDL_DestroyWindow(g_win);
+    g_tex = NULL, g_ren = NULL, g_win = NULL; /* (the window may be opened again: the setup screen) */
+    g_tex_w = SCREEN_W, g_tex_h = SCREEN_H;
     SDL_Quit();
 }
 
@@ -218,6 +223,7 @@ bool plat_poll_dos(int *key_out)
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) return false;
         if (pad_device_event(&e) || window_hotkey(&e)) continue;
+        menu_mouse_event(&e);
         if (e.type == SDL_EVENT_KEY_DOWN && !drop_repeat(&e.key)) {
             *key_out = dos_code(e.key.key, e.key.mod);
             if (*key_out) break;
@@ -370,6 +376,24 @@ void plat_mouse_read(int *dx, int *dy, int *left, int *right)
     g_mouse_x -= (float)*dx, g_mouse_y -= (float)*dy;
     *left = g_mouse_l, *right = g_mouse_r;
     g_mouse_l = g_mouse_r = 0;
+}
+
+bool plat_mouse_state(int *x, int *y, int *clicks)
+{
+    *x = g_menu_x, *y = g_menu_y;
+    if (clicks) *clicks = g_menu_clicks, g_menu_clicks = 0;
+    return false;
+}
+
+static void menu_mouse_event(SDL_Event *e)
+{
+    if (e->type != SDL_EVENT_MOUSE_MOTION && e->type != SDL_EVENT_MOUSE_BUTTON_DOWN) return;
+    bool press = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    if (!g_ren || !SDL_ConvertEventToRenderCoordinates(g_ren, e)) return;
+    float fx = press ? e->button.x : e->motion.x, fy = (press ? e->button.y : e->motion.y) * 5 / 6;
+    bool in = fx >= 0 && fy >= 0 && fx < SCREEN_W && fy < SCREEN_H;
+    g_menu_x = in ? (int)fx : -1, g_menu_y = in ? (int)fy : -1;
+    if (press && in && e->button.button == SDL_BUTTON_LEFT) g_menu_clicks++;
 }
 
 static void mouse_event(const SDL_Event *e)

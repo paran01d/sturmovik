@@ -226,6 +226,7 @@ void settings_write_defaults(FILE *f)
     fputs(k_mouse_defaults, f);
     fputc('\n', f);
     fputs(k_sound_defaults, f);
+    fputs("\n[setup]\n; on: the setup screen (choose the mods) at every start; off: only with --setup\nshow_at_startup = off\n", f);
     if (settings_extra_defaults) {
         fputc('\n', f);
         settings_extra_defaults(f);
@@ -261,6 +262,114 @@ void settings_init(const char *path, bool use_default)
         }
     }
     set_settings(f);
+}
+
+/* the file's text with one value changed (malloc'd) */
+static char *ini_text_set(const char *t, const char *section, const char *key, const char *value)
+{
+    size_t len = strlen(t), cap = len + strlen(section) + strlen(key) + strlen(value) * 8 + 64, n = 0;
+    const char *nl = strstr(t, "\r\n") ? "\r\n" : "\n";
+    char *cur = strdup("");
+    const char *at = NULL, *in = NULL; /* the last line naming the key; the place for a new one */
+    bool here = false;
+    for (const char *p = t; *p;) {
+        const char *eol = strchr(p, '\n'), *next = eol ? eol + 1 : p + strlen(p), *s = p;
+        if (!eol) eol = next;
+        while (s < eol && isspace((unsigned char)*s)) s++;
+        const char *c;
+        if (s < eol && *s == '[' && (c = memchr(s, ']', (size_t)(eol - s)))) {
+            free(cur);
+            cur = dup_range(s + 1, c);
+            here = !strcasecmp(cur, section);
+            if (here) in = next;
+        } else if (here && s < eol && *s != ';' && *s != '#' && (c = memchr(s, '=', (size_t)(eol - s)))) {
+            char *k = dup_range(s, c);
+            if (!strcasecmp(k, key)) at = p; /* (the last definition is the one that counts) */
+            free(k);
+            in = next;
+        }
+        p = next;
+    }
+    free(cur);
+    char *out = malloc(cap);
+    if (!out) return NULL;
+    const char *from, *to; /* t[from..to) becomes the new text */
+    char *mid = malloc(cap);
+    if (!mid) {
+        free(out);
+        return NULL;
+    }
+    if (at) {
+        const char *eol = strchr(at, '\n'), *end = eol ? eol : at + strlen(at);
+        from = (const char *)memchr(at, '=', (size_t)(end - at)) + 1;
+        bool q = false;
+        for (to = from; to < end; to++) { /* up to a trailing comment, as ini_parse reads it */
+            if (*to == '"') q = !q;
+            else if (!q && (*to == ';' || *to == '#') && to > from && isspace((unsigned char)to[-1])) break;
+        }
+        while (to > from && isspace((unsigned char)to[-1])) to--;
+        snprintf(mid, cap, " %s", value);
+    } else {
+        from = to = in ? in : t + len;
+        bool open = from > t && from[-1] != '\n';
+        if (in) snprintf(mid, cap, "%s%s = %s%s", open ? nl : "", key, value, nl);
+        else snprintf(mid, cap, "%s%s[%s]%s%s = %s%s", open ? nl : "", len ? nl : "", section, nl, key, value, nl);
+    }
+    n = (size_t)(from - t);
+    memcpy(out, t, n);
+    memcpy(out + n, mid, strlen(mid));
+    n += strlen(mid);
+    strcpy(out + n, to);
+    free(mid);
+    return out;
+}
+
+bool settings_store(const char *section, const char *key, const char *value)
+{
+    if (!g_settings) g_settings = ini_new();
+    ini_set(g_settings, section, key, value);
+    if (!g_path[0]) return false;
+    FILE *fp = fopen(g_path, "rb");
+    char *t = NULL;
+    size_t n = 0;
+    if (fp) {
+        fseek(fp, 0, SEEK_END);
+        long size = ftell(fp);
+        rewind(fp);
+        t = size >= 0 ? malloc((size_t)size + 1) : NULL;
+        n = t ? fread(t, 1, (size_t)size, fp) : 0;
+        bool bad = !t || ferror(fp) || n != (size_t)size;
+        fclose(fp);
+        if (bad) {
+            free(t);
+            return false;
+        }
+        t[n] = 0;
+        if (strlen(t) != n) { /* not a text file: leave it alone */
+            free(t);
+            return false;
+        }
+    } else if (errno != ENOENT) {
+        return false;
+    }
+    char *out = ini_text_set(t ? t : "", section, key, value);
+    free(t);
+    if (!out) return false;
+    /* a new file first, so that a full disk cannot lose the old one */
+    char tmp[sizeof g_path + 8];
+    snprintf(tmp, sizeof tmp, "%s.new", g_path);
+    bool ok = (fp = fopen(tmp, "wb")) != NULL;
+    if (ok) {
+        ok = fwrite(out, 1, strlen(out), fp) == strlen(out);
+        ok = fclose(fp) == 0 && ok;
+#ifdef _WIN32
+        if (ok) remove(g_path); /* (rename does not replace a file there) */
+#endif
+        ok = ok && rename(tmp, g_path) == 0;
+        if (!ok && errno != ENOENT) fprintf(stderr, "settings: cannot write %s: %s\n", g_path, strerror(errno));
+    }
+    free(out);
+    return ok;
 }
 
 void settings_init_text(const char *text)

@@ -50,6 +50,9 @@ Requirements: a Pentium II or later (no SSE needed), Windows 98 SE or later,
 DirectX 5 or later recommended (fullscreen and sound; DirectX 6.1 comes with
 98 SE). Only DLLs that come with Windows are used.
 
+Setup: Setup.bat opens a screen
+to choose the mods (extras the original game does not have), then plays.
+
 Custom missions (a mod, off by default): mission files in the missions folder
 next to su25.cfg get their own page after the mission list; examples are in
 missions-examples/. "sturmovik --mission-editor" opens the mission editor (a

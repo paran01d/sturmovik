@@ -18,6 +18,7 @@
 #include "savetext.h"
 #include "screens.h"
 #include "settings.h"
+#include "setup.h"
 #include "title.h"
 #include "view.h"
 
@@ -81,7 +82,8 @@ static void usage(void)
             "           window/fullscreen\n"
             "  mods (changes the original doesn't have; README \"Mods\"): --list-mods, --mod NAME, --no-mod NAME,\n"
             "           --original (every mod off: the 1990 game); the settings file's [mods] keeps the choice\n"
-            "  custom missions (the custom_missions mod; docs/formats/custom-missions.md; each switches it on):\n"
+            "  --setup  first a screen to choose the mods (mouse, keys or pad); [setup] show_at_startup = on in\n"
+            "           the settings file shows it at every start, --no-setup skips it once\n"            "  custom missions (the custom_missions mod; docs/formats/custom-missions.md; each switches it on):\n"
             "           --custom-mission FILE.json  fly it, from the briefing (outside the career)\n"
             "           --missions-dir DIR  mission files there too (besides " CFG_DIR "missions)\n"
             "           --explore FILE.json|YEAR  free flight over its map (or 1991..1993's world): no harm, no\n"
@@ -108,6 +110,7 @@ int main(int argc, char **argv)
     bool headless = false;
     int intro = -1, protect = 0;
     bool list_mods = false;
+    int setup = -1; /* --setup / --no-setup */
     const char *custom_mission = NULL, *validate_mission = NULL, *explore = NULL;
     const char *export_world = NULL, *export_out = NULL;
     bool mission_editor = false, no_open = false;
@@ -155,6 +158,8 @@ int main(int argc, char **argv)
         else if (modern_arg(argc, argv, &i)) continue;
         else if (mods_arg(argc, argv, &i)) continue;
         else if (!strcmp(argv[i], "--list-mods")) list_mods = true;
+        else if (!strcmp(argv[i], "--setup")) setup = 1;
+        else if (!strcmp(argv[i], "--no-setup")) setup = 0;
         /* the custom_missions mod (src/mods/custom_missions.c): its options switch it on */
         else if (!strcmp(argv[i], "--custom-mission") && i + 1 < argc) custom_mission = argv[++i], mods_cli_imply("custom_missions", true);
         else if (!strcmp(argv[i], "--validate-mission") && i + 1 < argc) validate_mission = argv[++i];
@@ -193,7 +198,10 @@ int main(int argc, char **argv)
         int want = modern_args_want();
         if (want >= 0) mods_cli_imply("modern_display", want);
     }
-    mods_init();
+    if (setup < 0) /* at every start, when the settings ask for it and the game is simply started */
+        setup = !screen && !shot && !headless && !custom_mission && !explore && settings_bool("setup", "show_at_startup", false);
+    if (list_mods || validate_mission || export_world || mission_editor) setup = 0;
+    if (!setup) mods_init(); /* (else after the setup screen) */
     if (list_mods) {
         mods_list(stdout);
         return 0;
@@ -227,6 +235,23 @@ int main(int argc, char **argv)
     if (!pal || n < 768) { fprintf(stderr, "palette.2 missing\n"); return 1; }
     memcpy(g_fb.palette, pal, 768);
     free(pal);
+
+    if (setup) {
+        plat_set_window(0, 0, modern_args_fullscreen());
+        if (plat_init("Sturmovik setup", 3, headless || shot) != 0) return 1;
+        input_init(&g_fb, !(headless || shot), keys, shot);
+        bool play = setup_run(&g_fb);
+        if (play && headless) { /* tests: the saved choices are the result */
+            mods_init();
+            mods_list(stdout);
+        }
+        plat_shutdown();
+        if (!play || headless) {
+            ea_close();
+            return 0;
+        }
+        mods_init();
+    }
 
     /* no screen given: play the game from the roster (interactive) */
     if (!screen && !shot && !headless) screen = "frontend";

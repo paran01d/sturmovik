@@ -35,6 +35,7 @@ add_executable(sturmovik
     src/input.c
     src/mouse.c
     src/settings.c
+    src/setup.c
     src/controls.c
     src/savetext.c
     src/rng.c

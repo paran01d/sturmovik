@@ -44,6 +44,9 @@ int settings_int(const char *section, const char *key, int def);
 double settings_float(const char *section, const char *key, double def);
 bool settings_bool(const char *section, const char *key, bool def);
 const char *settings_str(const char *section, const char *key, const char *def);
+/* changes one value, in memory and in the file, where only that line changes (comments, order and
+ * line ends stay; the key or section is added when missing). False: the file was not written. */
+bool settings_store(const char *section, const char *key, const char *value);
 /* the commented default file */
 void settings_write_defaults(FILE *f);
 /* more default sections at the end of that file (main.c: the mods' [mods] section), NULL = none */

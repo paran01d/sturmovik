@@ -19,6 +19,9 @@ asks for one mod (`--roster` / `--no-roster` for `roster_first`; a modern displa
 `--original`, then `[mods]` (or an older settings key, below), then the mod's default. The order
 on the command line doesn't matter.
 
+Or on the setup screen (`--setup`, `src/setup.c`), which lists every mod in `k_mods` by itself and writes
+the choices with `settings_store`. It runs before `mods_init`.
+
 ## The parts
 
 | File | What |

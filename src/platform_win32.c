@@ -52,6 +52,7 @@ static HWND g_hwnd;
 static int g_win_w, g_win_h; /* plat_set_window: client size wanted (0 = default) */
 static bool g_fullscreen;    /* wanted / current mode */
 static bool g_timer_period;
+static int g_menu_clicks; /* plat_mouse_state */
 static bool g_mouse_on;          /* the mouse flies (plat_mouse_read) */
 static int g_mouse_l, g_mouse_r; /* presses not yet read */
 
@@ -512,6 +513,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_LBUTTONDOWN:
     case WM_RBUTTONDOWN:
         if (g_mouse_on) (msg == WM_LBUTTONDOWN) ? g_mouse_l++ : g_mouse_r++;
+        else if (msg == WM_LBUTTONDOWN) g_menu_clicks++;
         return 0;
     case WM_ERASEBKGND:
         return 1;
@@ -565,10 +567,12 @@ int plat_init(const char *title, int scale, bool headless)
     wc.hCursor = LoadCursorA(NULL, (LPCSTR)IDC_ARROW);
     wc.hIcon = LoadIconA(g_inst, MAKEINTRESOURCEA(1));
     wc.lpszClassName = "SturmovikClassic";
-    if (!RegisterClassA(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+    static bool registered; /* (the setup screen opens a window first; Windows 98 need not name the error) */
+    if (!registered && !RegisterClassA(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
         fprintf(stderr, "window: RegisterClass failed (%lu)\n", (unsigned long)GetLastError());
         return -1;
     }
+    registered = true;
     int ww = g_win_w > 0 ? g_win_w : SCREEN_W * scale, wh = g_win_h > 0 ? g_win_h : SCREEN_H * scale * 6 / 5;
     /* a 98-era desktop (800x600) is smaller than the default 960x720: shrink in 4:3 steps */
     RECT work;
@@ -714,6 +718,26 @@ void plat_mouse_release(void)
     if (g_mouse_on) ClipCursor(NULL);
     g_mouse_on = false;
     g_mouse_l = g_mouse_r = 0;
+}
+
+bool plat_mouse_state(int *x, int *y, int *clicks)
+{
+    POINT p;
+    RECT c, r;
+    *x = *y = -1;
+    if (clicks) *clicks = g_menu_clicks, g_menu_clicks = 0;
+    if (!g_hwnd || GetForegroundWindow() != g_hwnd || !GetCursorPos(&p)) return false;
+    if (g_dd.active) { /* (the screen is the picture's area) */
+        letterbox(SCREEN_W, SCREEN_H, g_dd.w, g_dd.h, &r);
+    } else {
+        GetClientRect(g_hwnd, &c);
+        MapWindowPoints(NULL, g_hwnd, &p, 1);
+        letterbox(SCREEN_W, SCREEN_H, c.right, c.bottom, &r);
+    }
+    if (p.x < r.left || p.x >= r.right || p.y < r.top || p.y >= r.bottom) return false;
+    *x = (int)((p.x - r.left) * SCREEN_W / (r.right - r.left));
+    *y = (int)((p.y - r.top) * SCREEN_H / (r.bottom - r.top));
+    return g_fullscreen; /* (WM_SETCURSOR hides it there) */
 }
 
 void plat_mouse_read(int *dx, int *dy, int *left, int *right)

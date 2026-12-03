@@ -111,16 +111,42 @@ bool mods_hold_fire(uint16_t launcher)
     return false;
 }
 
-void mods_init(void)
+static void cli_init(void)
 {
     if (!g_cli_seen) memset(g_cli, -1, sizeof g_cli), memset(g_imp, -1, sizeof g_imp), g_cli_seen = true;
+}
+
+static bool resolve(int i, bool *old)
+{
+    const mod *m = k_mods[i];
+    bool on = m->default_on;
+    *old = false;
+    if (settings_str("mods", m->id, NULL)) on = settings_bool("mods", m->id, m->default_on);
+    else if (m->old_key && settings_str(m->old_section, m->old_key, NULL)) /* before it was a mod */
+        on = *old = settings_bool(m->old_section, m->old_key, false);
+    return g_cli[i] >= 0 ? g_cli[i] == 1 : g_imp[i] >= 0 ? g_imp[i] == 1 : !g_original && on;
+}
+
+bool mods_resolve(int i)
+{
+    bool old;
+    cli_init();
+    return resolve(i, &old);
+}
+
+bool mods_locked(int i)
+{
+    cli_init();
+    return g_cli[i] >= 0 || g_imp[i] >= 0 || g_original;
+}
+
+void mods_init(void)
+{
+    cli_init();
     for (int i = 0; i < NMODS; i++) {
         const mod *m = k_mods[i];
-        bool on = m->default_on, old = false;
-        if (settings_str("mods", m->id, NULL)) on = settings_bool("mods", m->id, m->default_on);
-        else if (m->old_key && settings_str(m->old_section, m->old_key, NULL)) /* before it was a mod */
-            on = old = settings_bool(m->old_section, m->old_key, false);
-        g_on[i] = g_cli[i] >= 0 ? g_cli[i] == 1 : g_imp[i] >= 0 ? g_imp[i] == 1 : !g_original && on;
+        bool old;
+        g_on[i] = resolve(i, &old);
         if (old && g_on[i])
             fprintf(stderr, "settings: [%s] %s = true is now the %s mod: switched on (use [mods] %s = on)\n",
                     m->old_section, m->old_key, m->id, m->id);
