@@ -31,6 +31,9 @@ Requirements: Linux x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
 Fedora 36 or later), X11 or Wayland, and ALSA/PulseAudio/PipeWire for sound.
 SDL3 is built in.
 
+Setup: ./sturmovik-setup (AppImage: add --setup) opens a screen
+to choose the mods (extras the original game does not have), then plays.
+
 Custom missions (a mod, off by default): mission files in the missions folder
 next to su25.cfg get their own page after the mission list; examples are in
 missions-examples/. "sturmovik --mission-editor" opens the mission editor in

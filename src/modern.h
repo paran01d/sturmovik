@@ -54,6 +54,7 @@ void modern_load_settings(void);
  * couch_fullscreen mod's enable hook, before modern_args_apply) */
 void modern_start_fullscreen(void);
 /* apply the command-line options collected by modern_arg (they override the settings file) */
+bool modern_args_fullscreen(void); /* --fullscreen given */
 void modern_args_apply(void);
 /* any modern option set (and not switched off with F11) */
 bool modern_on(void);

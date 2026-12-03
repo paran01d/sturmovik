@@ -77,6 +77,7 @@ Options the original does not have live in `$XDG_CONFIG_HOME/sturmovik/settings.
 | `[keyboard]` | in-flight key for every action (below) |
 | `[gamepad]` | in-flight buttons, stick/look axes, inversion, dead zones, response curve, throttle mode |
 | `[joystick]` | the same for a plain joystick / flight stick (buttons `joy0`, `joy1`, ...; axes by number) |
+| `[setup]` | `show_at_startup = on`: the setup screen at every start (below, "Mods") |
 | `[mouse]` | `sensitivity` for flying with the mouse (below) |
 | `[video]` | display options (renderer) |
 | `[sound]` | `hardware = auto\|on\|off`: real OPL / PC speaker, classic Windows build only (below) |
@@ -231,6 +232,8 @@ A flight stick works too: axes 0/1 are the stick, a throttle lever (axis 2, or 3
 
 ## Mods
 Everything the original game doesn't have is a *mod*: a separate unit (one file in `src/mods/`) that you switch on or off. With every mod off the game is the 1990 original; what the port needs to run on a modern PC (the window, sound output, controllers, the config folder, launcher support) is not a mod. `settings.ini` has a `[mods]` section listing each one with what it does (`NAME = on` / `off`); for one run, `--mod NAME` / `--no-mod NAME`, or `--original` for none; `--list-mods` lists them. A mod's keys are actions like the others (rebind them in `[keyboard]` / `[gamepad]` / `[joystick]`) and show in the F12 help, but only while it is on: off, its keys do what they did in the original (nothing). `docs/mods.md` explains how to write one.
+
+**Setup screen.** `sturmovik --setup` (or the package's `sturmovik-setup` / `Setup.bat`) first shows a screen to switch mods on and off with the mouse, the keys or a gamepad. Play saves the choices (only the changed lines of settings.ini) and starts the game; Esc closes it without saving. "Show this at startup" shows it every time (`--no-setup` skips it once). It is skipped with options that go straight somewhere (`--custom-mission`, `--explore`, `--mission-editor`, ...). A mod set on the command line shows as locked. It needs the game files, for its font.
 
 | Mod | Kind | Default | What |
 |---|---|---|---|

@@ -78,7 +78,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then VER="${GITHUB_REF_NAME}"; else VER="$(git rev-parse --short HEAD)"; fi
           NAME="sturmovik-${VER}-linux-x86_64"
           mkdir -p "dist/$NAME/su25" "dist/$NAME/licenses"
-          cp build/release/sturmovik "dist/$NAME/"
+          cp build/release/sturmovik packaging/linux/sturmovik-setup "dist/$NAME/"
           cp recomplauncher.json "dist/$NAME/" # RecompLauncher: next to the program
           strip "dist/$NAME/sturmovik"
           cp packaging/README-release.txt "dist/$NAME/README.txt"
@@ -195,7 +195,7 @@ jobs:
           NAME="sturmovik-${VER}-windows-x86_64"
           crlf() { sed 's/\r*$/\r/' "$1" > "$2"; } # Notepad-friendly text files
           mkdir -p "dist/$NAME/su25" "dist/$NAME/licenses"
-          cp build/win64/sturmovik.exe "dist/$NAME/"
+          cp build/win64/sturmovik.exe packaging/windows/Setup.bat "dist/$NAME/"
           cp recomplauncher.json "dist/$NAME/" # RecompLauncher: next to the program
           "$MINGW_ROOT/bin/llvm-strip" "dist/$NAME/sturmovik.exe"
           crlf packaging/README-release-windows.txt "dist/$NAME/README.txt"
@@ -269,7 +269,7 @@ jobs:
           NAME="sturmovik-${VER}-windows-classic-x86"
           crlf() { sed 's/\r*$/\r/' "$1" > "$2"; } # Notepad-friendly text files
           mkdir -p "dist/$NAME/su25" "dist/$NAME/licenses"
-          cp build/win98/sturmovik.exe "dist/$NAME/"
+          cp build/win98/sturmovik.exe packaging/windows/Setup.bat "dist/$NAME/"
           i686-w64-mingw32-strip "dist/$NAME/sturmovik.exe"
           crlf packaging/README-release-windows-classic.txt "dist/$NAME/README.txt"
           cp README.md "dist/$NAME/README-project.md"

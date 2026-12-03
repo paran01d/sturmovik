@@ -85,6 +85,9 @@ void mods_cli_imply(const char *id, bool on);
 /* after settings_init: which mods are on ([mods], then the command line), and their actions
  * registered with the controls */
 void mods_init(void);
+/* before mods_init: what mods_init would make of mod i, and whether the command line decides it */
+bool mods_resolve(int i);
+bool mods_locked(int i);
 bool mod_on(const mod *m);
 int mods_count(void);
 const mod *mods_at(int i);

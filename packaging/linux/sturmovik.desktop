@@ -6,3 +6,8 @@ Exec=sturmovik
 Icon=sturmovik
 Terminal=false
 Categories=Game;Simulation;
+Actions=setup;
+
+[Desktop Action setup]
+Name=Setup (choose mods)
+Exec=sturmovik --setup

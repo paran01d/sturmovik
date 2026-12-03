@@ -145,6 +145,8 @@ void modern_load_settings(void)
 static bool g_start_full; /* modern_start_fullscreen: the couch_fullscreen mod */
 void modern_start_fullscreen(void) { g_start_full = true; }
 
+bool modern_args_fullscreen(void) { return A.full > 0; }
+
 void modern_args_apply(void)
 {
     if (A.classic) {

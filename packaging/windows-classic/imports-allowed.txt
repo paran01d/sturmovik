@@ -79,6 +79,7 @@ msvcrt.dll!atoi
 msvcrt.dll!calloc
 msvcrt.dll!exit
 msvcrt.dll!fclose
+msvcrt.dll!ferror
 msvcrt.dll!fflush
 msvcrt.dll!fgets
 msvcrt.dll!fopen
@@ -104,6 +105,9 @@ msvcrt.dll!memmove
 msvcrt.dll!memset
 msvcrt.dll!putchar
 msvcrt.dll!realloc
+msvcrt.dll!remove
+msvcrt.dll!rename
+msvcrt.dll!rewind
 msvcrt.dll!setlocale
 msvcrt.dll!setvbuf
 msvcrt.dll!signal
