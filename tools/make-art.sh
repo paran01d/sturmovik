@@ -67,8 +67,11 @@ c=150;print(' '.join(f'{c+(c if i%2==0 else c*.382)*math.sin(math.pi*i/5):.1f},{
         \( "$TMP/logo.png" -resize 470x \) -gravity northwest -geometry +18+22 -composite $NODATE "$STEAM/header.png"
     convert "$TMP/b.png" -crop 5265x1700+140+210 +repage -resize '3840x1240!' $NODATE "$STEAM/hero.png"
     convert "$TMP/logo.png" -resize 1280x $NODATE PNG32:"$STEAM/logo.png"
+    # the shortcut's icon (Properties, the square next to the name): the star on the dusk sky, square
+    convert -size 1024x1024 xc:none -fill '#5F5F8A' -draw "roundrectangle 0,0 1023,1023 160,160" \
+        \( "$TMP/star.png" -resize 800x800 \) -gravity center -composite -resize 512x512 $NODATE PNG32:"$STEAM/icon.png"
     convert "$TMP/b.png" -crop 3396x1910+1517+0 +repage -resize '3840x2160!' $NODATE "$RL/backdrop.png"
-    echo "art: $STEAM/{capsule,header,hero,logo}.png $RL/backdrop.png"
+    echo "art: $STEAM/{capsule,header,hero,logo,icon}.png $RL/backdrop.png"
 }
 
 # ---------------------------------------------------------------- screenshots
