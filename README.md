@@ -41,7 +41,7 @@ If you find something wrong, an issue with details (and ideally a DOSBox compari
 | `tools/frontend_regress.sh` | replays scripted front-end runs and compares each frame with DOSBox captures |
 | `tools/ghidra/` | Ghidra headless scripts (`SetDS.py`, `ExportDecomp.py`) |
 | `tools/spectrogram.py` | waveform/spectrogram PNG of rendered WAVs |
-| `tools/make-art.sh` | renders the README screenshots (`docs/screenshots/`) and the Steam library artwork (`packaging/steam/`) with the game, headless |
+| `tools/make-art.sh` | renders the README screenshots (`docs/screenshots/`) and the store artwork (`packaging/steam/`, `packaging/recomplauncher/`) with the game, headless |
 | `tests/run_all.sh` | builds and runs every test suite (see "Running the tests") |
 | `tools/setup-test-env.sh` | creates `.venv` with the test requirements (unicorn, pillow) |
 | `cmake/mingw-w64-x86_64.cmake` | CMake toolchain file for the Windows cross build (see "Building for Windows") |
@@ -138,10 +138,21 @@ Steam Input hands the Deck's controls to the game as a gamepad, so the gamepad l
 | logo (over the background; right-click it to move it) | `logo.png` |
 | icon: **Properties**, the square next to the name | `icon.png` (in the repository `packaging/linux/sturmovik.png`); it must be square, a wide picture is not shown |
 
-They are renders of the game's own Su-25 at dusk, 8× resolution; `tools/make-art.sh steam` makes them again.
+They are renders of the game's own Su-25 at dusk, 8× resolution; `tools/make-art.sh art` makes them again.
 
 ## RecompLauncher
 The Linux and Windows x64 release packages carry a [`recomplauncher.json`](recomplauncher.json), so [RecompLauncher](https://recomplauncher.com) can install and update the game, ask for the folder of your original installation (the one with `SU25.EXE` and `SU25.0`-`SU25.6`) and start it with `--data`. It also shows the display options on the game's page (Original or Modern, sharpness, picture shape, view distance, smooth frames and full screen; choosing one of them switches the `modern_display` mod on for that run, Original switches it off) and an on/off row for each mod. When the launcher starts the game, it passes `RECOMPLAUNCHER_DATA`; the folder it names replaces the config folder above, so `su25.cfg`, `settings.ini` and `modern.cfg` all go there. With the `couch_fullscreen` mod on (the launcher's Mods group, or `[mods]`), `RECOMPLAUNCHER_MODE=bigpicture` (the launcher's controller mode) starts full screen. Without those variables nothing changes.
+
+**Store page pictures.** The listing on recomplauncher.com takes its pictures from the project's Store Page (developer hub: **My Games → Store Page → Edit the Page**), not from `recomplauncher.json`; where a slot is empty it shows art it finds for the name, which can be another game's. The files for each slot:
+
+| slot | file |
+|---|---|
+| cover (upright, 600×900) | `packaging/steam/capsule.png` |
+| banner (wide, 1920×620 or bigger) | `packaging/steam/hero.png` (3840×1240) |
+| backdrop (16:9, 3840×2160) | `packaging/recomplauncher/backdrop.png` |
+| logo (transparent) | `packaging/steam/logo.png` |
+| icon (square, at least 128×128) | `packaging/linux/sturmovik.png` |
+| screenshots (16:9, in game) | `docs/screenshots/*.png` (1704×960) |
 
 ## Running the tests
 ```sh
