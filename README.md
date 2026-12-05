@@ -5,6 +5,22 @@
 This is a work-in-progress reimplementation of the 1990 DOS flat-shaded flight simulator for Linux and Windows, guided by reverse engineering of the original program. It was built almost entirely by an AI and has not yet been thoroughly play-tested by humans; see "How this was made".
 The engine is new code. **It needs your original game files**: put the original `SU25.*` files in `su25/`. They are EA copyright, so none of them are committed here.
 
+## Screenshots
+The first 1991 mission with the modern display (`--res 4 --aspect 16:9 --view-dist 4`; the original 320×200 picture is the default): the take-off from the cockpit, then the outside views, by day and at night.
+
+<p>
+<img src="docs/screenshots/runway.png" width="49%" alt="Cockpit on the runway before take-off: the HUD over the runway, the instrument panel below">
+<img src="docs/screenshots/climb.png" width="49%" alt="Cockpit with the instrument panel, climbing out">
+<img src="docs/screenshots/chase.png" width="49%" alt="Chase view: the Su-25 from behind, the runway and the control tower below">
+<img src="docs/screenshots/side.png" width="49%" alt="Side view: the Su-25 climbing, hangars below">
+<img src="docs/screenshots/orbit.png" width="49%" alt="Orbit view of the Su-25 in the climb">
+<img src="docs/screenshots/overhead.png" width="49%" alt="Overhead view of the Su-25 above the runway and hangars">
+<img src="docs/screenshots/night-cockpit.png" width="49%" alt="Cockpit at night: stars over the HUD">
+<img src="docs/screenshots/night-side.png" width="49%" alt="Side view at night, over the airfield">
+</p>
+
+All of them are made by the game itself, headless, by `tools/make-art.sh` (from your own game files).
+
 ## How this was made: an AI-driven project
 Almost all of this project was done by an AI: Anthropic's Claude (Claude Code, Claude Opus models), working as a set of coding agents. That covers the reverse engineering of the original program (unpacking, disassembly, Ghidra analysis, file formats), the C code, the test harnesses (DOSBox captures and the unicorn emulator comparisons), the docs and this README. Nearly every commit carries a `Co-Authored-By: Claude` line.
 
@@ -25,6 +41,7 @@ If you find something wrong, an issue with details (and ideally a DOSBox compari
 | `tools/frontend_regress.sh` | replays scripted front-end runs and compares each frame with DOSBox captures |
 | `tools/ghidra/` | Ghidra headless scripts (`SetDS.py`, `ExportDecomp.py`) |
 | `tools/spectrogram.py` | waveform/spectrogram PNG of rendered WAVs |
+| `tools/make-art.sh` | renders the README screenshots (`docs/screenshots/`) and the Steam library artwork (`packaging/steam/`) with the game, headless |
 | `tests/run_all.sh` | builds and runs every test suite (see "Running the tests") |
 | `tools/setup-test-env.sh` | creates `.venv` with the test requirements (unicorn, pillow) |
 | `cmake/mingw-w64-x86_64.cmake` | CMake toolchain file for the Windows cross build (see "Building for Windows") |
@@ -111,7 +128,17 @@ The Linux build runs natively on the Steam Deck (SteamOS 3 has a newer glibc tha
 3. Optional: in the new entry's **Properties → Shortcut**, set the launch options to `--modern` for a sharper picture that fills the Deck's 16:10 screen.
 4. Back in Gaming Mode it is under **Non-Steam** in the library. To start full screen there, add `--fullscreen` to the launch options, or switch on the `couch_fullscreen` mod (`[mods] couch_fullscreen = on` in `settings.ini`, or `--mod couch_fullscreen`): it starts full screen whenever Steam's Gaming Mode or Big Picture runs it (Steam sets `SteamGamepadUI=1`; `fullscreen = 0` in `modern.cfg` still keeps a window). Alt+Enter switches too.
 
-Steam Input hands the Deck's controls to the game as a gamepad, so the gamepad layout under "Controls" applies: left stick flies, triggers set the throttle, A fires, B picks targets, X/Y gear and brakes, the bumpers change weapon (F12 in flight lists every binding). **Back** opens the in-flight menu bar, where the D-pad and A reach every view, sound and detail option, *End Mission* and *Exit to DOS* (Y answers its question yes, X no); **Start** pauses. In the front end the D-pad, A and B move, choose and go back. Naming a new pilot needs text: Steam + X brings up the on-screen keyboard. Actions with no default button (chaff, jammers, throttle presets, most views, time ×2, the campaign map) can go on the back grips (L4/L5/R4/R5) or the trackpads: map them to the game's keys in the controller settings, or rebind the game's `[gamepad]` / `[keyboard]` actions in `~/.config/sturmovik/settings.ini`. Saves are in `~/.config/sturmovik/` as on any Linux system. Artwork for the library entry can be set in Desktop Mode: right-click it, **Manage → Set custom artwork**.
+Steam Input hands the Deck's controls to the game as a gamepad, so the gamepad layout under "Controls" applies: left stick flies, triggers set the throttle, A fires, B picks targets, X/Y gear and brakes, the bumpers change weapon (F12 in flight lists every binding). **Back** opens the in-flight menu bar, where the D-pad and A reach every view, sound and detail option, *End Mission* and *Exit to DOS* (Y answers its question yes, X no); **Start** pauses. In the front end the D-pad, A and B move, choose and go back. Naming a new pilot needs text: Steam + X brings up the on-screen keyboard. Actions with no default button (chaff, jammers, throttle presets, most views, time ×2, the campaign map) can go on the back grips (L4/L5/R4/R5) or the trackpads: map them to the game's keys in the controller settings, or rebind the game's `[gamepad]` / `[keyboard]` actions in `~/.config/sturmovik/settings.ini`. Saves are in `~/.config/sturmovik/` as on any Linux system. **Library artwork** (any Steam, Deck or desktop): the release packages have it in their `steam/` folder (in the repository: `packaging/steam/`, and the icon `packaging/linux/sturmovik.png`). Right-click the entry, **Manage → Set custom artwork**, and pick the file for each slot:
+
+| slot | file |
+|---|---|
+| cover (portrait capsule, 600×900) | `capsule.png` |
+| wide cover (920×430) | `header.png` |
+| background (hero, 3840×1240) | `hero.png` |
+| logo (over the background; right-click it to move it) | `logo.png` |
+| icon: **Properties**, the square next to the name | `icon.png` (in the repository `packaging/linux/sturmovik.png`); it must be square, a wide picture is not shown |
+
+They are renders of the game's own Su-25 at dusk, 8× resolution; `tools/make-art.sh steam` makes them again.
 
 ## RecompLauncher
 The Linux and Windows x64 release packages carry a [`recomplauncher.json`](recomplauncher.json), so [RecompLauncher](https://recomplauncher.com) can install and update the game, ask for the folder of your original installation (the one with `SU25.EXE` and `SU25.0`-`SU25.6`) and start it with `--data`. It also shows the display options on the game's page (Original or Modern, sharpness, picture shape, view distance, smooth frames and full screen; choosing one of them switches the `modern_display` mod on for that run, Original switches it off) and an on/off row for each mod. When the launcher starts the game, it passes `RECOMPLAUNCHER_DATA`; the folder it names replaces the config folder above, so `su25.cfg`, `settings.ini` and `modern.cfg` all go there. With the `couch_fullscreen` mod on (the launcher's Mods group, or `[mods]`), `RECOMPLAUNCHER_MODE=bigpicture` (the launcher's controller mode) starts full screen. Without those variables nothing changes.

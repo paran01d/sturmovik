@@ -25,7 +25,9 @@ Saves are kept in ~/.config/sturmovik/su25.cfg.
 
 Steam Deck: add the program (or the AppImage) to Steam with "Add a Non-Steam
 Game"; in Gaming Mode it starts full screen by itself (README-project.md,
-"Steam Deck", has the steps).
+"Steam Deck", has the steps). The steam/ folder has artwork for the library
+entry: right-click it, Manage > Set custom artwork; steam/icon.png is the icon
+(Properties, the square next to the name).
 
 Requirements: Linux x86_64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
 Fedora 36 or later), X11 or Wayland, and ALSA/PulseAudio/PipeWire for sound.

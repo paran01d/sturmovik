@@ -27,6 +27,10 @@ changed in %APPDATA%\sturmovik\settings.ini, which is written on the first run
 (paste %APPDATA%\sturmovik into the Explorer address bar to open the folder).
 Saves are kept in %APPDATA%\sturmovik\su25.cfg.
 
+Steam: Games > Add a Non-Steam Game > Browse, pick sturmovik.exe. The steam\
+folder has artwork for the library entry: right-click it, Manage > Set custom
+artwork; steam\icon.png is the icon (Properties, the square next to the name).
+
 Messages (and the --help text) appear when sturmovik.exe is started from a
 command prompt or PowerShell window.
 
