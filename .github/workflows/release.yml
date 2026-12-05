@@ -88,7 +88,7 @@ jobs:
           cp tools/mission-editor/{index.html,editor.css,editor.js,server.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
           cp docs/examples/*.json "dist/$NAME/missions-examples/"
           mkdir -p "dist/$NAME/steam" # library artwork for "Add a Non-Steam Game" (README "Steam Deck")
-          cp packaging/steam/*.png "dist/$NAME/steam/" && cp packaging/linux/sturmovik.png "dist/$NAME/steam/icon.png"
+          cp packaging/steam/*.png "dist/$NAME/steam/"
           [ -f LICENSE ] && cp LICENSE "dist/$NAME/licenses/LICENSE"
           cp third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
           cp third_party/civetweb/LICENSE.md "dist/$NAME/licenses/CivetWeb.txt"
@@ -207,7 +207,7 @@ jobs:
           cp tools/mission-editor/{index.html,editor.css,editor.js,server.js,model.js,jsonschema.js,schema.js} "dist/$NAME/mission-editor/"
           for f in docs/examples/*.json; do crlf "$f" "dist/$NAME/missions-examples/$(basename "$f")"; done
           mkdir -p "dist/$NAME/steam" # library artwork for "Add a Non-Steam Game" (README "Steam Deck")
-          cp packaging/steam/*.png "dist/$NAME/steam/" && cp packaging/linux/sturmovik.png "dist/$NAME/steam/icon.png"
+          cp packaging/steam/*.png "dist/$NAME/steam/"
           crlf LICENSE "dist/$NAME/licenses/LICENSE.txt"
           crlf third_party/nuked-opl3/LICENSE "dist/$NAME/licenses/Nuked-OPL3.txt"
           crlf third_party/civetweb/LICENSE.md "dist/$NAME/licenses/CivetWeb.txt"
