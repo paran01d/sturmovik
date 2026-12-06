@@ -171,7 +171,7 @@ typedef struct {
 extern bool g_render_hd;      /* set while the modern pass draws (gameplay callbacks check it) */
 /* record the frame's poses (objects of w, their render-time flags, the camera) for rhd_render;
  * call right after the frame's render_view, with the same flags (hidden subject) applied */
-void rhd_capture(rworld *w, const rcamera *cam);
+void rhd_capture(rworld *w, const rcamera *cam, uint32_t clock); /* clock: game time, 1/256 s (0: none) */
 /* the next capture starts a new interpolation interval (view switch, teleport) */
 void rhd_cut(void);
 /* draw the captured frame into t; alpha in [0,1] interpolates from the previous capture (1 =

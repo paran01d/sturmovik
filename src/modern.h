@@ -68,7 +68,7 @@ void modern_window_size(int *w, int *h);
 void modern_frame_begin(void);
 /* right after it (hidden subject still hidden): captures the poses and, without
  * interpolation, draws the hi-res view */
-void modern_frame_render(rworld *w, const rcamera *cam);
+void modern_frame_render(rworld *w, const rcamera *cam, uint32_t clock); /* game clock (1/256 s), 0 = none */
 /* the next frame starts a new interpolation interval (view switch) */
 void modern_cut(void);
 /* nothing valid to composite (a 2D-only screen took the framebuffer); cleared by the next frame */
