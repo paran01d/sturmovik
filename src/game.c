@@ -1446,7 +1446,7 @@ static void draw_frame(game_t *g)
     modern_frame_begin(); /* modern display: keep the 3D picture before the 2D layers */
     render_view(g->fb, &g->world, &g->cam, &st);
     g_render_drawn = NULL;
-    modern_frame_render(&g->world, &g->cam); /* and draw the world again, hi-res (no side effects) */
+    modern_frame_render(&g->world, &g->cam, g->clock); /* and draw the world again, hi-res (no side effects) */
     weapons_render_end();
     if (hidden) hidden->flags = saved;
     hud_draw(g);
@@ -1625,6 +1625,7 @@ warp_result game_warp(game_t *g, int32_t x, int32_t z, int32_t stop, uint32_t *t
     }
     sound_unmute();
     game_clock_resync(); /* the next frame's dt is the real time since now */
+    modern_cut();        /* a jump in place and time: no in-between frames, no glides across it */
     return r;
 }
 

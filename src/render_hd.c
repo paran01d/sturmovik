@@ -17,7 +17,13 @@
  *    buffer), so nothing pops in late and the draw list has no size limit; the SPHERES ground
  *    dots are tiled further out;
  *  - interpolation: rhd_capture() records every object's pose at the frame's render time,
- *    rhd_render(alpha < 1) draws the poses between the last two captures.
+ *    rhd_render(alpha < 1) draws the poses between the last two captures;
+ *  - sparse movers: the AI moves an object only when it thinks, every frame while the original
+ *    renderer draws it (flag 8) but every 2-4 s otherwise (ai_think's epilogue), and the longer
+ *    view distance shows objects beyond the original's range, which then hop (and turn in
+ *    steps). Such an object is drawn gliding from where it is drawn to the pose the game gave it,
+ *    over the pause before it (one think behind); back to moving every frame, it catches up in
+ *    about a second. Positions and angles; nothing the game reads.
  *
  * Drawing order is the original's: the same batches (camera cell, other cells, global list),
  * the same comparator, quicksort and merge (render_sort_merge), the same draw trees and
@@ -61,7 +67,69 @@ static const rworld *g_capw;
 
 void rhd_cut(void) { g_cut = true; }
 
-void rhd_capture(rworld *w, const rcamera *cam)
+/* smoothing of sparse movers (see the top): per pool slot, the last pose the game gave it and
+ * when (game clock, 1/256 s), and the glide drawn now: from `from` to `to` over `span` ticks
+ * starting at `t0` */
+typedef struct {
+    double raw[6], from[6], to[6];
+    uint32_t t_raw, t0, span;
+    uint16_t desc;
+    bool valid, lag, fresh; /* fresh: t_raw is when we started watching, not when it last moved */
+} glide;
+static glide *g_dr;
+static int g_drcap;
+enum {
+    DR_MIN_SPAN = 24,      /* a pause longer than a few frames: a sparse mover (thinks are 2-4 s apart) */
+    DR_MAX_SPAN = 8 * 256, /* longer still: it stood, then moved (drawn at once) */
+    DR_CATCHUP = 64,       /* back to every frame: close the lag, re-aimed every frame (about 1 s) */
+    DR_GUESS = 2 * 256,    /* the first move seen: the pause before it is unknown, take a think's */
+};
+#define DR_JUMP (2000.0 * 256.0) /* a step this long is a teleport (JUMP below) */
+#define DR_CLOSE (4.0 * 256.0)   /* caught up */
+
+static double angle_lerp(double a, double b, double t);
+
+static void glide_at(const glide *d, uint32_t clock, double out[6])
+{
+    double u = d->span ? (double)(clock - d->t0) / d->span : 1;
+    if (u > 1) u = 1;
+    for (int k = 0; k < 3; k++) out[k] = d->from[k] + (d->to[k] - d->from[k]) * u;
+    for (int k = 3; k < 6; k++) out[k] = angle_lerp(d->from[k], d->to[k], u);
+}
+
+static void glide_pose(int i, const robj *o, uint32_t clock, rpose *p)
+{
+    glide *d = &g_dr[i];
+    double raw[6] = {o->x, o->y, o->z, (uint16_t)o->yaw % 2880, (uint16_t)o->pitch % 2880, (uint16_t)o->roll % 2880};
+    if (!d->valid || d->desc != o->desc || !(o->flags & OBJ_ACTIVE) || clock < d->t_raw) {
+        *d = (glide){.t_raw = clock, .desc = o->desc, .valid = true, .fresh = true};
+        memcpy(d->raw, raw, sizeof raw);
+        return;
+    }
+    double now[6];
+    glide_at(d, clock, now);
+    if (memcmp(raw, d->raw, sizeof raw)) { /* the game moved it */
+        uint32_t dt = clock - d->t_raw;
+        if (d->fresh && dt >= DR_MIN_SPAN && dt < DR_GUESS) dt = DR_GUESS; /* (moving every frame: at once) */
+        d->fresh = false;
+        double far = fabs(raw[0] - d->raw[0]) + fabs(raw[1] - d->raw[1]) + fabs(raw[2] - d->raw[2]);
+        if (far >= DR_JUMP || dt > DR_MAX_SPAN) d->lag = false; /* teleported, or it stood: at once */
+        else if (dt >= DR_MIN_SPAN || d->lag) { /* glide there from where it is drawn now */
+            memcpy(d->from, d->lag ? now : d->raw, sizeof now);
+            memcpy(d->to, raw, sizeof raw);
+            d->t0 = clock, d->span = dt >= DR_MIN_SPAN ? dt : DR_CATCHUP, d->lag = true;
+        }
+        memcpy(d->raw, raw, sizeof raw);
+        d->t_raw = clock;
+        if (d->lag && dt < DR_MIN_SPAN && fabs(now[0] - raw[0]) + fabs(now[1] - raw[1]) + fabs(now[2] - raw[2]) < DR_CLOSE)
+            d->lag = false; /* caught up */
+    }
+    if (!d->lag) return;
+    glide_at(d, clock, now);
+    p->x = now[0], p->y = now[1], p->z = now[2], p->yaw = now[3], p->pitch = now[4], p->roll = now[5];
+}
+
+void rhd_capture(rworld *w, const rcamera *cam, uint32_t clock)
 {
     int need = w->cappool > w->npool ? w->cappool : w->npool;
     if (need > g_capcap) {
@@ -73,21 +141,37 @@ void rhd_capture(rworld *w, const rcamera *cam)
         g_pprev = b;
         g_capcap = need;
     }
+    if (need > g_drcap) {
+        glide *r = realloc(g_dr, sizeof *r * (size_t)need);
+        if (!r) return;
+        memset(r + g_drcap, 0, sizeof *r * (size_t)(need - g_drcap));
+        g_dr = r;
+        g_drcap = need;
+    }
     rpose *t = g_pprev;
     g_pprev = g_pcur;
     g_pcur = t;
     g_nprev = g_ncur;
     g_cprev = g_ccur;
     g_have_prev = g_have_cur && !g_cut && g_capw == w;
+    if (g_cut || g_capw != w || !clock) memset(g_dr, 0, sizeof *g_dr * (size_t)g_drcap);
     g_cut = false;
     g_capw = w;
     for (int i = 0; i < w->npool; i++) {
         const robj *o = &w->pool[i];
         g_pcur[i] = (rpose){o->x, o->y, o->z, o->yaw, o->pitch, o->roll, o->flags, o->desc};
+        if (clock) glide_pose(i, o, clock, &g_pcur[i]);
     }
     g_ncur = w->npool;
     g_ccur = *cam;
     g_have_cur = true;
+    static int trace = -1; /* RHD_GLIDE_TRACE: airborne objects, the game's position and the drawn one */
+    if (trace < 0) trace = getenv("RHD_GLIDE_TRACE") != NULL;
+    if (trace && clock)
+        for (int i = 0; i < w->npool; i++)
+            if ((w->pool[i].flags & OBJ_ACTIVE) && w->pool[i].y > (100 << 8))
+                fprintf(stderr, "glide: %u %d %ld %ld %.0f %.0f\n", clock, i, (long)w->pool[i].x, (long)w->pool[i].z,
+                        g_pcur[i].x, g_pcur[i].z);
 }
 
 static double angle_lerp(double a, double b, double t)

@@ -391,7 +391,7 @@ int view_main(int argc, char **argv)
         rstats st;
         modern_frame_begin();
         render_view(&g_fb, &w, &c, &st);
-        modern_frame_render(&w, &c);
+        modern_frame_render(&w, &c, 0);
         v.player->flags |= OBJ_ACTIVE;
         if (cp_key >= 0 && v.mode == CAM_COCKPIT && v.panel) pic_blit(&cp, g_fb.pixels, SCREEN_W, SCREEN_H, 0, 0, cp_key);
         if (shot) {

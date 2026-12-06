@@ -13,6 +13,8 @@
 #                and score with and without the modern flags (the explosions' random debris is
 #                replayed, not redrawn from the game's RNG)
 #   far          --view-dist 4 draws more objects than 1x from the same viewpoint
+#   glide        aircraft beyond the original's range move only when they think (every 2-4 s, hops
+#                of 600+ ft): drawn, they glide (no frame step over 60 ft) at most a think behind
 #   interp       --interp-alpha 0 / 0.5 / 1 give three different pictures of a moving scene
 #   mod          the modern_display mod: off by default, so without display options the frames are
 #                320x200; a display option switches it on for the run (--res 2: 640x400), --no-mod
@@ -180,4 +182,30 @@ cw steam_on              1 SteamGamepadUI=1 -- --mod couch_fullscreen
 cw gamescope_on          1 GAMESCOPE_WAYLAND_DISPLAY=gamescope-0 -- --mod couch_fullscreen
 cw desktop_on            0 -- --mod couch_fullscreen
 cw fullscreen_core       1 -- --fullscreen --original
+# glide: the recon flight, warped to the factory (aircraft about), then 800 frames of flight
+Z="0,0,0,0,0,0,0,0,0,0,0,0"
+printf '0 key 5\n430 stick 0 70\n470 stick 0 0\n650 key g\n700 key j\n1500 key CtrlQ\n' > "$OUT/glide.txt"
+rm -f "$OUT/g.cfg"
+RHD_GLIDE_TRACE=1 timeout -s KILL 120 "$BIN" --data "$D" --screen frontend --headless --cfg "$OUT/g.cfg" \
+    --picks "5,0,1,20,0,2,6,1,$Z,0,0,0,15" --keys "Enter,Enter,Enter,Enter,Enter,Enter,Enter,Enter,Enter" \
+    --flight "$OUT/glide.txt" --mod warp --modern 2>&1 | grep "^glide:" > "$OUT/glide.log"
+g=$(python3 -I - "$OUT/glide.log" <<'EOP'
+import collections, math, sys
+tr = collections.defaultdict(list)
+for l in open(sys.argv[1]):
+    _, c, i, rx, rz, px, pz = l.split()
+    tr[i].append((int(c), float(rx), float(rz), float(px), float(pz)))
+n = worst = 0
+for v in tr.values():
+    st = [(math.hypot(b[1] - a[1], b[2] - a[2]) / 256, math.hypot(b[3] - a[3], b[4] - a[4]) / 256)
+          for a, b in zip(v, v[1:]) if 0 < b[0] - a[0] <= 8]
+    if st and max(r for r, d in st) > 300:
+        n += 1
+        worst = max(worst, max(d for r, d in st))
+print(n, round(worst))
+EOP
+)
+read -r gn gw <<< "$g"
+[ "${gn:-0}" -ge 3 ] && [ "${gw:-999}" -lt 60 ] && ok "glide ($gn hopping aircraft, largest drawn step $gw ft)" ||
+    bad glide "$g (want 3+ aircraft, steps under 60 ft)"
 exit $fail

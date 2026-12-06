@@ -243,14 +243,14 @@ void modern_cover(int x, int y)
 void modern_cut(void) { rhd_cut(); }
 void modern_invalidate(void) { g_valid = false; }
 
-void modern_frame_render(rworld *w, const rcamera *cam)
+void modern_frame_render(rworld *w, const rcamera *cam, uint32_t clock)
 {
     g_render_snapshot = NULL;
     if (!modern_on()) {
         g_valid = false;
         return;
     }
-    rhd_capture(w, cam);
+    rhd_capture(w, cam, clock);
     g_world = w;
     g_vp[0] = cam->vx, g_vp[1] = cam->vy, g_vp[2] = cam->vw, g_vp[3] = cam->vh;
     g_t_prev = g_t_cur;
