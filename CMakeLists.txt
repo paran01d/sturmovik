@@ -69,6 +69,7 @@ add_executable(sturmovik
     src/mods/couch_fullscreen.c
     src/mods/modern_display.c
     src/mods/custom_missions.c
+    src/mods/warp.c
     src/mods/cmission.c
     src/mods/cm_export.c
     src/json.c

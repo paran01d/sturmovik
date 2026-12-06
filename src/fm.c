@@ -1012,6 +1012,23 @@ void fm_place(fm_t *f, int32_t x, int32_t y, int32_t z, int heading)
 
 void fm_settle(fm_t *f) { ground_attitude(f); }
 
+/* port addition (the warp mod's autopilot, game_warp): wings level, nose on the horizon, no
+ * turn, slip or sink, at height y on heading (1/8 deg); the speed and the engine are untouched */
+void fm_hold_level(fm_t *f, int32_t y, int heading)
+{
+    int h = nrm(heading);
+    if (h >= 0x5a0) h -= 0xb40; /* R_YAW wraps at +-180 deg */
+    static const int rec[] = {R_ROLLIN, R_PITCHIN, R_YAWIN, R_ROLL, R_PITCH, R_SIDE, R_VERT};
+    for (size_t i = 0; i < sizeof rec / sizeof *rec; i++) SL(f, rec[i], 0);
+    for (int i = 0; i < 3; i++) SL(f, R_EULER + 4 * i, 0);
+    SL(f, R_TURN, 0);
+    SL(f, R_YAW, neg32((int32_t)h << 5));
+    OSL(f, OY, y);
+    OSW(f, OROLL, 0);
+    OSW(f, OPITCH, nrm(sar(w8(B(f, 0x1a1)), 5)));
+    OSW(f, OHEAD, nrm(heading));
+}
+
 void fm_key(fm_t *f, int key)
 {
     int fuel = L(f, F_FUEL) != 0;

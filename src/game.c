@@ -1542,6 +1542,92 @@ static void game_setup(game_t *g, framebuffer *fb)
     g_weapons_ai.enemy_killed = ai_enemy_attacked;
 }
 
+/* ------------------------------------------------------------------ warp (port addition) */
+
+/* game_warp (the warp mod, game.h): an autopilot flies the player level and straight at the
+ * current height to `stop` raw units short of (x, z), while the world goes on as in the game loop
+ * minus the drawing, the sound and the keys: the clock, the AI, detection and intercepts, the
+ * projectiles, damage and the engine's fuel all run for the time the leg takes. Steps of
+ * WARP_STEP ticks (1/256 s; the loop's frames are 6). It hands control back early when something
+ * the pilot should see happens. */
+enum { WARP_STEP = 16, WARP_MAX_TICKS = 30 * 60 * 256 };
+
+static int64_t warp_dist(const robj *p, int32_t x, int32_t z)
+{
+    double dx = (double)x - p->x, dz = (double)z - p->z;
+    return (int64_t)sqrt(dx * dx + dz * dz);
+}
+
+warp_result game_warp(game_t *g, int32_t x, int32_t z, int32_t stop, uint32_t *ticks)
+{
+    fm_t *f = &g->fm;
+    *ticks = 0;
+    if (g->player_dead || g->ejected || g->mission_end != 0xffff) return WARP_NOT_FLYING;
+    if (fm_status(f) != 6) return WARP_NOT_FLYING; /* airborne only: not on the ground or stalled */
+    if (fm_fuel(f) <= 0) return WARP_FUEL;
+    if (warp_dist(g->player, x, z) <= stop) return WARP_THERE;
+    const int32_t y = fm_y(f);
+    uint8_t dmg[sizeof g_damage];
+    memcpy(dmg, g_damage, sizeof dmg);
+    int16_t msl[4];
+    memcpy(msl, g_threat_missile, sizeof msl);
+    const int16_t sx = g->stick_x, sy = g->stick_y;
+    warp_result r = WARP_ARRIVED;
+    sound_mute();
+    for (;;) {
+        if (*ticks >= WARP_MAX_TICKS) { r = WARP_TIMEOUT; break; }
+        int32_t to[3] = {x, 0, z}, from[3] = {g->player->x, 0, g->player->z};
+        int16_t h, p;
+        geom_heading_pitch(to, from, &h, &p);
+        fm_hold_level(f, y, h);
+        /* the clock (game_clock_tick without the timer) */
+        g->frame_dt = WARP_STEP;
+        g->clock += WARP_STEP;
+        g->clock_sec = (uint16_t)(g->clock >> 8);
+        ai_ext_clock_tick(g->clock_sec);
+        *ticks += WARP_STEP;
+        /* the game loop's world step, in its order */
+        g->stick_x = g->stick_y = 0;
+        player_update(g);
+        g->stick_x = sx, g->stick_y = sy;
+        g->shadow->x = g->player->x;
+        g->shadow->y = 0;
+        g->shadow->z = g->player->z;
+        g->shadow->yaw = g->player->yaw;
+        g->cam.x = g->player->x, g->cam.y = g->player->y, g->cam.z = g->player->z; /* nothing is drawn */
+        ai_env_update(g);
+        ai_scheduler_tick();
+        damage_tick(g);
+        weapons_update_signature(g);
+        ai_detection_update();
+        waypoint_reached_check(g);
+        ai_intercept_dispatch();
+        if (g_ai_target_cleared) g->target = 0, g_ai_target_cleared = false;
+        if (g_ai_target_prev_cleared) g->target_prev = 0, g_ai_target_prev_cleared = false;
+        weapons_frame_projectiles(g);
+        weapons_frame_late(g);
+        /* why to stop */
+        if (g->player_dead || g->ejected || g->mission_end != 0xffff || fm_status(f) != 6) { r = WARP_DOWN; break; }
+        if (memcmp(dmg, g_damage, sizeof dmg)) { r = WARP_HIT; break; }
+        bool launch = false;
+        for (int i = 0; i < 4; i++) launch |= g_threat_missile[i] > msl[i];
+        memcpy(msl, g_threat_missile, sizeof msl);
+        if (launch) { r = WARP_MISSILE; break; }
+        if (fm_fuel(f) <= 0) { r = WARP_FUEL; break; }
+        if (warp_dist(g->player, x, z) <= stop) break;
+    }
+    if (r != WARP_DOWN) { /* level on the course, as the autopilot left it */
+        int32_t to[3] = {x, 0, z}, from[3] = {g->player->x, 0, g->player->z};
+        int16_t h, p;
+        geom_heading_pitch(to, from, &h, &p);
+        fm_hold_level(f, y, h);
+        player_sync(g);
+    }
+    sound_unmute();
+    game_clock_resync(); /* the next frame's dt is the real time since now */
+    return r;
+}
+
 bool game_run(framebuffer *fb)
 {
     g_trace = getenv("SU_GAME_TRACE") != NULL;
