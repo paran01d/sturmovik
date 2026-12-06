@@ -109,6 +109,10 @@ game only through these:
 `docs/formats/custom-missions.md`) uses the menu and mission hooks, and in explore mode
 (`--explore`) `key`, `frame_draw` and `hold_fire`.
 
+`warp` (src/mods/warp.c) uses `key` and `frame_draw`, and calls `game_warp` (`game.h`), the core's
+fast-forward: the game loop's world step without drawing, sound or keys, with an autopilot holding
+the player level (`fm_hold_level`, `fm.h`), until the point or a threat.
+
 New hook points are added when a mod needs them: each is one call in the core, made only for enabled
 mods.
 

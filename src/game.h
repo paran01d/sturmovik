@@ -139,6 +139,22 @@ void game_set_view(game_t *g, int mode);
 void game_key_push(int key);
 void game_zoom(game_t *g, int dir);
 
+/* port addition for the warp mod (src/mods/warp.c): fly the player straight and level at the
+ * current height until `stop` raw units short of (x, z), running the world (clock, AI, threats,
+ * projectiles, damage, fuel) for the time the leg takes, without drawing. *ticks = the game time
+ * it took (1/256 s). */
+typedef enum {
+    WARP_ARRIVED,    /* stop units short of the point, heading at it */
+    WARP_THERE,      /* already that close: nothing done */
+    WARP_NOT_FLYING, /* on the ground, stalled, dead or ejected: nothing done */
+    WARP_MISSILE,    /* a missile was fired at the player */
+    WARP_HIT,        /* the player was hit */
+    WARP_DOWN,       /* crashed, ejected or the mission ended on the way */
+    WARP_FUEL,       /* out of fuel */
+    WARP_TIMEOUT,    /* 30 minutes of game time and not there (too slow) */
+} warp_result;
+warp_result game_warp(game_t *g, int32_t x, int32_t z, int32_t stop, uint32_t *ticks);
+
 /* player_crash_begin 1068:9862 (damage: killed by hits or wounds) */
 void game_player_crash(game_t *g, bool from_air);
 /* shake_x_start 382d:01e3 (axis 0) / shake_y_start 020f (axis 1): shake the screen until

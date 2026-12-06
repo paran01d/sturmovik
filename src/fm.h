@@ -92,6 +92,8 @@ int fm_init(fm_t *f, const uint8_t *fmd, int fmd_len, const uint8_t *fme, int fm
  * attitude is applied; call fm_settle() afterwards to redo 34b6:0716's attitude */
 void fm_place(fm_t *f, int32_t x, int32_t y, int32_t z, int heading);
 void fm_settle(fm_t *f);
+/* port addition (game_warp's autopilot): hold level flight at height y on heading (1/8 deg) */
+void fm_hold_level(fm_t *f, int32_t y, int heading);
 
 /* fm_handle_key 00e9: '1'..'5' throttle presets, '6'/'`' throttle +/-, 'g' gear, 'b' brakes,
  * 'v' airbrake (the codes the in-flight key switch passes on) */

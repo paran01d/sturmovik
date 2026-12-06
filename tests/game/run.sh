@@ -10,7 +10,8 @@
 # the flight ends as without it and the first landmark is the tower. The key_help mod (F12, on
 # by default): the help shows over the frame, any key closes it, and the flight (its trace,
 # line for line) is the same with --no-mod key_help, where F12 does nothing (the original).
-# Every view / interface mod: the take-off's trace is the same with it on and off.
+# Every view / interface mod: the take-off's trace is the same with it on and off. The warp mod: J
+# flies to 1 km short of the waypoint with the clock running; off, J does nothing.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${BIN:-$ROOT/build/cmake/sturmovik}"
@@ -89,6 +90,28 @@ same_flight save_text
 same_flight roster_first
 RECOMPLAUNCHER_MODE=bigpicture same_flight couch_fullscreen
 same_flight modern_display
+# warp (a gameplay mod): J after the take-off flies to the current waypoint (FACTORY), the game
+# clock running for the leg, and stops 1 km (3281 ft) short; on the runway it does nothing; off
+# (the default), J does nothing and the flight is the original's
+warpfly() { # flight-lines [args]
+    printf '%b' "$1" > "$OUT/warp.txt"; shift; rm -f "$OUT/t.cfg"
+    SU_GAME_TRACE=1 timeout -s KILL 60 "$BIN" --data "$ROOT/su25" --screen frontend --headless --cfg "$OUT/t.cfg" \
+        --picks "$P" --keys "$K9" --flight "$OUT/warp.txt" "$@" 2>&1 | grep -E "^warp:|^trace:|mission over"
+}
+TAKEOFF='0 key 5\n430 stick 0 70\n470 stick 0 0\n650 key g\n'
+warpfly "${TAKEOFF}700 key j\n800 key CtrlQ\n" --mod warp > "$OUT/warp_on.log"
+w=$(grep -m1 "^warp:" "$OUT/warp_on.log")
+if [[ "$w" =~ "'FACTORY': WARP: 1 KM TO WAYPOINT after "([0-9]+)\.[0-9]+"s of game time, "([0-9]+)" ft to go" ]] &&
+   [ "${BASH_REMATCH[1]}" -gt 60 ] && [ "${BASH_REMATCH[2]}" -ge 3200 ] && [ "${BASH_REMATCH[2]}" -le 3300 ] &&
+   grep -q "^trace: f 725 t [0-9]\{3\}\..* st 6 dead 0" "$OUT/warp_on.log"; then echo "warp_factory ok ($w)"
+else echo "warp_factory FAIL: $w"; fail=1; fi
+w=$(warpfly "0 key 5\n100 key j\n200 key CtrlQ\n" --mod warp | grep -m1 "^warp:")
+if [[ "$w" == *"AIRBORNE ONLY after 0.00s"* ]]; then echo "warp_ground ok"; else echo "warp_ground FAIL: $w"; fail=1; fi
+warpfly "${TAKEOFF}700 key j\n800 key CtrlQ\n" > "$OUT/warp_off.log"
+warpfly "${TAKEOFF}800 key CtrlQ\n" > "$OUT/warp_none.log"
+if [ "$(grep -c '^trace:' "$OUT/warp_off.log")" -gt 10 ] && ! grep -q "^warp:" "$OUT/warp_off.log" &&
+   cmp -s "$OUT/warp_off.log" "$OUT/warp_none.log"; then echo "warp_off ok"
+else echo "warp_off FAIL: J changed the flight with the mod off"; fail=1; fi
 # the mouse (src/mouse.c): saved as control 3 / 4 it moves the stick and its buttons send Space /
 # Enter; with the keyboard (2) it does nothing. stick = pointer - 110, clamped to -110..111
 cat > "$OUT/mouse_unit.c" <<'EOC'

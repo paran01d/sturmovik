@@ -14,6 +14,7 @@ extern const mod mod_absolute_throttle;
 extern const mod mod_couch_fullscreen;
 extern const mod mod_modern_display;
 extern const mod mod_custom_missions;
+extern const mod mod_warp;
 
 static const mod *const k_mods[] = {
     &mod_key_help,
@@ -24,6 +25,7 @@ static const mod *const k_mods[] = {
     &mod_couch_fullscreen,
     &mod_modern_display,
     &mod_custom_missions,
+    &mod_warp,
 };
 #define NMODS ((int)(sizeof k_mods / sizeof k_mods[0]))
 
